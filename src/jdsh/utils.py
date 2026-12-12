@@ -1,33 +1,48 @@
 from datetime import datetime
 import re
+import unicodedata
 from typing import Optional
 
 from .stats import Number, known_nonnegative
 
-# Match ANSI/VT escape sequences: OSC (BEL or ST terminated), CSI, DCS/PM/APC, and 2-byte ESC.
+# Match 7-bit and 8-bit ANSI/VT escape sequences:
+# OSC (BEL, 7-bit ST ESC\, or 8-bit ST \x9c), CSI, DCS/SOS/PM/APC, and 2-byte ESC.
 _ANSI_ESCAPE_RE = re.compile(
-    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?"
-    r"|\x1b\[[0-?]*[ -/]*[@-~]"
-    r"|\x1b[PX^_][^\x1b]*(?:\x1b\\)?"
+    r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?"
+    r"|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^\x1b\x9c]*(?:\x1b\\|\x9c)?"
     r"|\x1b[@-Z\\-_]"
-    r"|\x9b[0-?]*[ -/]*[@-~]"
 )
 
 
+def _is_unsafe_char(ch: str) -> bool:
+    code = ord(ch)
+    if code < 32 or 127 <= code <= 159:
+        return True
+    return unicodedata.category(ch) == "Cf"
+
+
 def sanitize_terminal_text(value: object, *, keep_newlines: bool = True) -> str:
-    """Strip ANSI/OSC/CSI escape sequences and C0/C1 control characters."""
+    """Strip ANSI/OSC/CSI escape sequences, C0/C1 controls, and BiDi/format chars."""
     text = _ANSI_ESCAPE_RE.sub("", str(value))
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     if keep_newlines:
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        return "".join(
-            ch for ch in text
-            if (ord(ch) >= 32 and not (127 <= ord(ch) <= 159)) or ch == "\n"
-        )
-    return "".join(
-        " " if ch in ("\r", "\n", "\t") else ch
-        for ch in text
-        if (ord(ch) >= 32 and not (127 <= ord(ch) <= 159)) or ch in ("\r", "\n", "\t")
-    )
+        out = []
+        for ch in text:
+            if ch == "\n":
+                out.append("\n")
+            elif ch == "\t":
+                out.append(" ")
+            elif not _is_unsafe_char(ch):
+                out.append(ch)
+        return "".join(out)
+    out = []
+    for ch in text:
+        if ch in ("\n", "\t"):
+            out.append(" ")
+        elif not _is_unsafe_char(ch):
+            out.append(ch)
+    return "".join(out)
 
 
 def human_size(bytes_val: Optional[Number]) -> str:

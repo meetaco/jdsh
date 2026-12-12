@@ -204,7 +204,7 @@ def _execute(action, *args):
         return action(*args)
     except Exception as e:
         logging.getLogger(__name__).debug("Command failed", exc_info=True)
-        print(f"Error: {utils.sanitize_terminal_text(e)}", file=sys.stderr)
+        print(f"Error: {utils.sanitize_terminal_text(e, keep_newlines=False)}", file=sys.stderr)
         raise SystemExit(1) from e
 
 

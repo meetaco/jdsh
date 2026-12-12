@@ -239,10 +239,10 @@ def render_why(payload, *, console=None):
     table.add_column("Field", style="bold")
     table.add_column("Value")
     table.add_row("ID", _safe_text(payload["uuid"], keep_newlines=False))
-    table.add_row("Name", _safe_text(payload.get("name") or "null"))
+    table.add_row("Name", _safe_text(payload.get("name") or "null", keep_newlines=False))
     table.add_row("State", _safe_text(diagnosis["state"], keep_newlines=False))
     table.add_row("Availability", _safe_text(availability_label({"advancedStatus": payload.get("advancedStatus")}), keep_newlines=False))
-    table.add_row("Reason", _safe_text(diagnosis["reason"]))
+    table.add_row("Reason", _safe_text(diagnosis["reason"], keep_newlines=False))
     table.add_row("Source", _safe_text(diagnosis["source"], keep_newlines=False))
     table.add_row(
         "Controller",
@@ -268,7 +268,7 @@ def render_check(payload, *, console=None):
     table.add_column("Field", style="bold")
     table.add_column("Value")
     table.add_row("ID", _safe_text(payload.get("uuid"), keep_newlines=False))
-    table.add_row("Name", _safe_text(payload.get("name") or "null"))
+    table.add_row("Name", _safe_text(payload.get("name") or "null", keep_newlines=False))
     table.add_row("Availability", _safe_text(availability, keep_newlines=False))
     console.print(table)
 
@@ -309,8 +309,8 @@ def render_list(links, detail=False, *, filtered=False, console=None):
                 size_fmt,
                 _safe_text(_raw_value(link.get("host")), keep_newlines=False),
                 utils.human_timestamp(link.get("finishedDate")),
-                _safe_text(diagnosis["reason"]),
-                _safe_text(link['name']),
+                _safe_text(diagnosis["reason"], keep_newlines=False),
+                _safe_text(link['name'], keep_newlines=False),
             )
         console.print(table)
 
@@ -328,11 +328,11 @@ def render_packages(packages, *, filtered=False, console=None):
         states = ", ".join(f"{state}: {count}" for state, count in sorted(package["states"].items()))
         table.add_row(
             _safe_text(package["uuid"] if package["uuid"] is not None else "UNKNOWN", keep_newlines=False),
-            _safe_text(package["name"] if package["name"] is not None else "Unknown package name"),
+            _safe_text(package["name"] if package["name"] is not None else "Unknown package name", keep_newlines=False),
             f"{package['matchedCount']}/{package['linkCount']}",
             f"{_raw_size(package['bytesLoaded'])}/{_raw_size(package['bytesTotal'])}",
             _safe_text(states, keep_newlines=False),
-            _safe_text(", ".join(package["hosts"]) or "UNKNOWN"),
+            _safe_text(", ".join(package["hosts"]) or "UNKNOWN", keep_newlines=False),
             utils.human_timestamp(package.get("finishedDate")),
         )
     console.print(table)
@@ -353,7 +353,7 @@ def render_grabber(links, detail=False, *, filtered=False, console=None):
                "YES" if enabled is True else "NO" if enabled is False else "UNKNOWN",
                _safe_text(link.get("availability") or "NOT REPORTED", keep_newlines=False),
                _safe_text(link.get("host") or "UNKNOWN", keep_newlines=False),
-               _safe_text(link.get("name") or "")]
+               _safe_text(link.get("name") or "", keep_newlines=False)]
         table.add_row(*row)
     console.print(table)
     if detail:
@@ -389,7 +389,7 @@ def render_status(state, links, *, console=None):
             size_str = f"{utils.human_size(progress.loaded)}/{utils.human_size(progress.total)}"
 
             table.add_row(
-                _safe_text(l['name']),
+                _safe_text(l['name'], keep_newlines=False),
                 utils.human_percent(progress.percent, precision=1),
                 size_str,
                 f"{utils.human_size(progress.speed)}/s",
