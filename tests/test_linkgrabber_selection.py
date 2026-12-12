@@ -32,11 +32,10 @@ class LinkGrabberSelectionTests(unittest.TestCase):
         self.assertEqual(selection.package_ids, (3, 1))
         self.assertEqual(device.requests, [('/linkgrabberv2/moveToDownloadlist', [[2, 1], [3, 1]])])
 
-    def test_confirm_cli_mixed_options_all_and_legacy_scope(self):
+    def test_confirm_cli_mixed_options_and_explicit_all_scope(self):
         for argv, expected in ((['confirm', '2', '--package', '3', '1'], [[2, 1], [3]]),
                                (['confirm', '--package=3'], [[], [3]]),
-                               (['confirm', '--all'], [[], [3, 4]]),
-                               (['confirm'], [[], [3, 4]])):
+                               (['confirm', '--all'], [[], [3, 4]])):
             with self.subTest(argv=argv):
                 client = MagicMock()
                 device = client.connect.return_value
@@ -50,13 +49,13 @@ class LinkGrabberSelectionTests(unittest.TestCase):
                 self.assertNotIn('Moved ', output.getvalue())
                 device.downloadcontroller.start_downloads.assert_not_called()
                 device.downloads.query_links.assert_not_called()
-                if argv in (['confirm'], ['confirm', '--all']):
+                if argv == ['confirm', '--all']:
                     device.linkgrabber.query_packages.assert_called_once_with([{'startAt': 0, 'maxResults': -1}])
                 else:
                     device.linkgrabber.query_packages.assert_not_called()
 
     def test_invalid_cli_never_loads_settings(self):
-        for argv in (['confirm', '--all', '1'], ['confirm', '--package', '2', '--all'],
+        for argv in (['confirm'], ['confirm', '--all', '1'], ['confirm', '--package', '2', '--all'],
                      ['confirm', '0'], ['confirm', '1_2'], ['confirm', '--pack', '1'],
                      ['confirm', '--al'], ['confirm', '--package', '-1'],
                      ['grabber', '--package', '0'], ['grabber', '--job', '１'],
@@ -181,7 +180,7 @@ class LinkGrabberSelectionTests(unittest.TestCase):
         output = io.StringIO()
         cli.cmd_add(device, arguments.parse_args(['add', 'https://example.com']), console=Console(file=output, width=180))
         self.assertIn('Add job ID: 8', output.getvalue())
-        self.assertIn('moves ALL pending packages', output.getvalue())
+        self.assertIn('jd confirm --all', output.getvalue())
         self.assertIn('jd confirm --package ID', output.getvalue())
         self.assertIn('jd grabber --job 8', output.getvalue())
         device.linkgrabber.move_to_downloadlist.assert_not_called()

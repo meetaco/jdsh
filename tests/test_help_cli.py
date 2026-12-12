@@ -57,7 +57,7 @@ class CommandHelpTests(unittest.TestCase):
         device = MagicMock()
         device.linkgrabber.query_packages.return_value = [{'uuid': 123}]
         output = io.StringIO()
-        cli.cmd_confirm(device, None, console=Console(file=output, width=120))
+        cli.cmd_confirm(device, cli._parse_args(['confirm', '--all']), console=Console(file=output, width=120))
         self.assertIn('Submitted confirm request for 1 package ID.', output.getvalue())
         self.assertIn("jd start", output.getvalue())
         device.downloadcontroller.start_downloads.assert_not_called()

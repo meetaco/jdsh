@@ -107,7 +107,7 @@ def cmd_add(device, args, *, console=None):
         use_clipboard=args.clipboard,
     )
     job_id = services.add_to_grabber(device, links)
-    rendering.render_message("Submitted links to Grabber. Inspect 'jd grabber', then use 'jd confirm ID' or 'jd confirm --package ID'. Bare 'jd confirm' moves ALL pending packages. Use 'jd start' to start or resume downloads.", console=console)
+    rendering.render_message("Submitted links to Grabber. Inspect 'jd grabber', then use 'jd confirm ID', 'jd confirm --package ID', or 'jd confirm --all'. Use 'jd start' to start or resume downloads.", console=console)
 
     if job_id is not None:
         rendering.render_message(f"Add job ID: {job_id}. Inspect with 'jd grabber --job {job_id}'; crawling may still be in progress.", console=console)
@@ -122,6 +122,8 @@ def cmd_confirm(device, args, *, console=None):
         _render_selection_request("confirm", selection, console=console)
         rendering.render_message("Use jd ls to inspect the queue; jd start starts or resumes the controller.", console=console)
         return
+    if not getattr(args, "all_links", False):
+        raise JDShError("confirm requires link IDs, --package ID, or --all")
     count = services.confirm_grabber(device)
     if not count:
         rendering.render_message("No pending packages.", console=console)
