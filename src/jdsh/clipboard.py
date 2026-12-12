@@ -1,19 +1,36 @@
 import json
+import re
 import shutil
 import subprocess
 import sys
 from html.parser import HTMLParser
 from typing import Iterable, List, Optional
+from urllib.parse import urlsplit
 
 
 from .errors import JDShError
 
 
 _COMMAND_TIMEOUT_SECONDS = 5
+_ALLOWED_SCHEMES = frozenset({"http", "https"})
+_HIDDEN_STYLE_RE = re.compile(
+    r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)|font-size\s*:\s*0(?:px|pt|em|rem|%)?(?:\s*;|\s*$))",
+    re.IGNORECASE,
+)
 
 
 class ClipboardError(JDShError):
     """Raised when clipboard contents cannot be read or contain no links."""
+
+
+def _is_safe_http_href(value: str) -> bool:
+    candidate = value.strip()
+    if not candidate:
+        return False
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in candidate):
+        return False
+    parsed = urlsplit(candidate)
+    return parsed.scheme.lower() in _ALLOWED_SCHEMES and bool(parsed.hostname)
 
 
 class _HrefParser(HTMLParser):
@@ -24,10 +41,17 @@ class _HrefParser(HTMLParser):
     def handle_starttag(self, tag, attrs) -> None:
         if tag.lower() != "a":
             return
+        href = None
         for name, value in attrs:
-            if name.lower() == "href" and value:
-                self.links.append(value)
-                break
+            lowered = name.lower()
+            if lowered == "hidden":
+                return
+            if lowered == "style" and value and _HIDDEN_STYLE_RE.search(value):
+                return
+            if lowered == "href" and value and href is None:
+                href = value.strip()
+        if href and _is_safe_http_href(href):
+            self.links.append(href)
 
     # Be lenient if clipboard HTML contains the syntactic (though invalid) form <a .../>.
     def handle_startendtag(self, tag, attrs) -> None:

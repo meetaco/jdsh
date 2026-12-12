@@ -107,6 +107,10 @@ def cmd_add(device, args, *, console=None):
         use_clipboard=args.clipboard,
     )
     job_id = services.add_to_grabber(device, links)
+    if args.clipboard:
+        rendering.render_message(f"Submitted {len(links)} URL(s) from input/clipboard:", console=console)
+        for link in links:
+            rendering.render_message(f"  - {link}", console=console)
     rendering.render_message("Submitted links to Grabber. Inspect 'jd grabber', then use 'jd confirm ID' or 'jd confirm --package ID'. Bare 'jd confirm' moves ALL pending packages. Use 'jd start' to start or resume downloads.", console=console)
 
     if job_id is not None:
