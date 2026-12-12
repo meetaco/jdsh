@@ -15,6 +15,8 @@ This tool will use your JDownloader local API, which you will need to enable man
 pip install jdsh
 ```
 
+For reproducible or hardened server deployments, pin dependencies (or use hash-verified requirements with `pip install --require-hashes`) inside a dedicated virtual environment.
+
 ## Setup
 
 0.  Obviously have **JDownloader 2** installed.
