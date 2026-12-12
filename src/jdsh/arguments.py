@@ -192,7 +192,7 @@ def _normalize_argv(argv):
             positionals.extend(argv[index:])
             break
         if arg in ("-f", "--file"):
-            if index + 1 >= len(argv) or argv[index + 1].startswith("-"):
+            if index + 1 >= len(argv) or (argv[index + 1].startswith("-") and argv[index + 1] != "-"):
                 return argv  # Let argparse report the missing option value.
             options.append(arg)
             index += 1

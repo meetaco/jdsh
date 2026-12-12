@@ -24,6 +24,7 @@ from .download_selection import download_id, select_downloads
 from .download_values import priority_value, rename_value, directory_value
 from .grabber_view import filter_grabber_links
 from .queue_view import filter_links, normalize_search, sort_rows, summarize_packages
+from .utils import redact_link_record, redact_url_values
 
 CHECK_TIMEOUT_SECONDS = 30.0
 CHECK_POLL_INTERVAL_SECONDS = 0.1
@@ -47,8 +48,11 @@ def list_downloads(device, *, detail: bool = False, search=None, states=(),
     if search is not None or states or hosts or sort is not None:
         query.update(startAt=0, maxResults=-1)
     links = device.downloads.query_links([query])
-    return sort_rows(filter_links(links, search=search, states=states, hosts=hosts),
-                     sort=sort, reverse=reverse)
+    result = sort_rows(filter_links(links, search=search, states=states, hosts=hosts),
+                       sort=sort, reverse=reverse)
+    if detail:
+        return [redact_link_record(link) for link in result]
+    return result
 
 
 def list_download_packages(device, *, search=None, states=(), hosts=(),
@@ -82,8 +86,11 @@ def list_grabber_links(device, *, detail=False, search=None, hosts=(),
     if jobs:
         query["jobUUIDs"] = jobs
     links = device.linkgrabber.query_links([query])
-    return filter_grabber_links(links, search=search, hosts=hosts,
-                               availability=availability, package_ids=packages)
+    result = filter_grabber_links(links, search=search, hosts=hosts,
+                                  availability=availability, package_ids=packages)
+    if detail:
+        return [redact_link_record(link) for link in result]
+    return result
 
 
 _ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
@@ -321,11 +328,12 @@ def show_download(device, link_id):
     except Exception as e:
         raise ShowError(f"Failed to query download URLs: {e}") from e
 
+    redacted_link = redact_link_record(link)
     return {
-        "link": link,
+        "link": redacted_link,
         "package": package,
-        "downloadUrls": download_urls,
-        "diagnosis": diagnose_link(link),
+        "downloadUrls": redact_url_values(download_urls),
+        "diagnosis": diagnose_link(redacted_link),
     }
 
 

@@ -1,5 +1,6 @@
 """Collect add-command inputs without submitting links or writing to the terminal."""
 
+import sys
 from typing import Callable, Iterable, List, Optional
 
 from . import clipboard
@@ -11,6 +12,15 @@ ClipboardReader = Callable[[], Iterable[str]]
 
 
 def _read_url_file(path: str) -> List[str]:
+    if path == "-":
+        lines = []
+        for idx, line in enumerate(sys.stdin):
+            if idx == 0:
+                line = line.lstrip("\ufeff")
+            stripped = line.strip()
+            if stripped:
+                lines.append(stripped)
+        return lines
     with open(path, encoding="utf-8-sig") as url_file:
         return [line.strip() for line in url_file if line.strip()]
 
