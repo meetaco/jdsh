@@ -1,7 +1,33 @@
 from datetime import datetime
+import re
 from typing import Optional
 
 from .stats import Number, known_nonnegative
+
+# Match ANSI/VT escape sequences: OSC (BEL or ST terminated), CSI, DCS/PM/APC, and 2-byte ESC.
+_ANSI_ESCAPE_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?"
+    r"|\x1b\[[0-?]*[ -/]*[@-~]"
+    r"|\x1b[PX^_][^\x1b]*(?:\x1b\\)?"
+    r"|\x1b[@-Z\\-_]"
+    r"|\x9b[0-?]*[ -/]*[@-~]"
+)
+
+
+def sanitize_terminal_text(value: object, *, keep_newlines: bool = True) -> str:
+    """Strip ANSI/OSC/CSI escape sequences and C0/C1 control characters."""
+    text = _ANSI_ESCAPE_RE.sub("", str(value))
+    if keep_newlines:
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        return "".join(
+            ch for ch in text
+            if (ord(ch) >= 32 and not (127 <= ord(ch) <= 159)) or ch == "\n"
+        )
+    return "".join(
+        " " if ch in ("\r", "\n", "\t") else ch
+        for ch in text
+        if (ord(ch) >= 32 and not (127 <= ord(ch) <= 159)) or ch in ("\r", "\n", "\t")
+    )
 
 
 def human_size(bytes_val: Optional[Number]) -> str:
