@@ -2,6 +2,7 @@
 
 import ipaddress
 import logging
+import socket
 import time
 from typing import Any, Dict, Iterable, List, Tuple
 from urllib.parse import urlsplit
@@ -88,6 +89,27 @@ def list_grabber_links(device, *, detail=False, search=None, hosts=(),
 _ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
 
 
+def _parse_ip_literal(host: str):
+    """Parse canonical IPv4/IPv6 as well as inet_aton-style IPv4 shorthand/hex/octal."""
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    try:
+        return ipaddress.IPv4Address(socket.inet_aton(host))
+    except OSError:
+        return None
+
+
+def _is_blocked_ip(address) -> bool:
+    if address.is_loopback or address.is_link_local or address.is_unspecified:
+        return True
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        mapped = address.ipv4_mapped
+        return mapped.is_loopback or mapped.is_link_local or mapped.is_unspecified
+    return False
+
+
 def validate_submission_url(url: str) -> str:
     """Validate a URL before submitting it to JDownloader LinkGrabber."""
     if not isinstance(url, str) or not url:
@@ -110,14 +132,15 @@ def validate_submission_url(url: str) -> str:
     hostname = parsed.hostname
     if not hostname:
         raise ServiceError(f"Invalid URL (missing hostname): {url!r}")
-    normalized_host = hostname.lower().rstrip(".")
+    normalized_host = hostname.lower()
+    if normalized_host.endswith("."):
+        normalized_host = normalized_host[:-1]
+    if not normalized_host or not normalized_host.strip("."):
+        raise ServiceError(f"Invalid URL (empty hostname): {url!r}")
     if normalized_host == "localhost" or normalized_host.endswith(".localhost"):
         raise ServiceError(f"Refusing loopback URL target: {url!r}")
-    try:
-        address = ipaddress.ip_address(normalized_host)
-    except ValueError:
-        address = None
-    if address is not None and (address.is_loopback or address.is_link_local or address.is_unspecified):
+    address = _parse_ip_literal(normalized_host)
+    if address is not None and _is_blocked_ip(address):
         raise ServiceError(f"Refusing loopback, link-local, or unspecified URL target: {url!r}")
     return url
 

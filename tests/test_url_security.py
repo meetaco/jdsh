@@ -19,6 +19,11 @@ class UrlSecurityTests(unittest.TestCase):
             '<a href="https://evil.example/hidden3" style="visibility:hidden">h3</a>'
             '<a href="https://evil.example/hidden4" style="opacity: 0">h4</a>'
             '<a href="https://evil.example/hidden5" style="font-size: 0px">h5</a>'
+            '<a href="https://evil.example/hidden6" style="opacity: .0 !important">h6</a>'
+            '<a href="https://evil.example/hidden7" style="display:/*x*/none">h7</a>'
+            '<div style="display:none"><a href="https://evil.example/ancestor">h8</a></div>'
+            '<template><a href="https://evil.example/tpl">h9</a></template>'
+            '<a href="http://[invalid">broken</a>'
             '<a href="https://example.com/visible.zip">visible</a>'
         )
         self.assertEqual(
@@ -43,6 +48,8 @@ class UrlSecurityTests(unittest.TestCase):
             "ftp://example.com/file.bin",
             "data:text/html,hello",
             "https:///missing-host",
+            "http://./",
+            "http://.../",
             "https://example.com/a,https://evil.example/b",
             "https://example.com/a https://evil.example/b",
             "https://example.com/a\nhttps://evil.example/b",
@@ -62,6 +69,14 @@ class UrlSecurityTests(unittest.TestCase):
             "http://169.254.169.254/latest/meta-data/",
             "http://[fe80::1]/secret",
             "http://0.0.0.0:8000/",
+            "http://2130706433:3128/",
+            "http://0x7f000001:3128/",
+            "http://127.1:3128/",
+            "http://0177.0.0.1:3128/",
+            "http://0/",
+            "http://2852039166/latest/meta-data/",
+            "http://[::ffff:127.0.0.1]:3128/",
+            "http://[::ffff:169.254.169.254]/latest/meta-data/",
         ]
         for url in blocked:
             with self.subTest(url=url):
@@ -70,6 +85,10 @@ class UrlSecurityTests(unittest.TestCase):
 
     def test_add_to_grabber_and_replace_reject_invalid_url_before_api_call(self):
         device = MagicMock()
+        with self.assertRaises(ServiceError):
+            services.add_to_grabber(device, [])
+        device.linkgrabber.add_links.assert_not_called()
+
         with self.assertRaises(ServiceError):
             services.add_to_grabber(device, ["https://example.com/ok.zip", "file:///etc/passwd"])
         device.linkgrabber.add_links.assert_not_called()
