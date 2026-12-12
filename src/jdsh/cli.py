@@ -4,7 +4,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import arguments, config, rendering, services, tui, url_inputs
+from . import arguments, config, rendering, services, tui, url_inputs, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -208,7 +208,7 @@ def _execute(action, *args):
         return action(*args)
     except Exception as e:
         logging.getLogger(__name__).debug("Command failed", exc_info=True)
-        print(f"Error: {e}", file=sys.stderr)
+        print(f"Error: {utils.sanitize_terminal_text(e, keep_newlines=False)}", file=sys.stderr)
         raise SystemExit(1) from e
 
 
