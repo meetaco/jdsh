@@ -1,11 +1,8 @@
 """Download operations shared by CLI and TUI; no terminal output or process exits."""
 
-import ipaddress
 import logging
-import socket
 import time
 from typing import Any, Dict, Iterable, List, Tuple
-from urllib.parse import urlsplit
 
 from .client import (
     CHECK_LINK_STATE_QUERY,
@@ -24,6 +21,7 @@ from .download_selection import download_id, select_downloads
 from .download_values import priority_value, rename_value, directory_value
 from .grabber_view import filter_grabber_links
 from .queue_view import filter_links, normalize_search, sort_rows, summarize_packages
+from .url_validation import validate_submission_url as validate_submission_url
 from .utils import redact_link_record, redact_url_values
 
 CHECK_TIMEOUT_SECONDS = 30.0
@@ -91,65 +89,6 @@ def list_grabber_links(device, *, detail=False, search=None, hosts=(),
     if detail:
         return [redact_link_record(link) for link in result]
     return result
-
-
-_ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
-
-
-def _parse_ip_literal(host: str):
-    """Parse canonical IPv4/IPv6 as well as inet_aton-style IPv4 shorthand/hex/octal."""
-    try:
-        return ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    try:
-        return ipaddress.IPv4Address(socket.inet_aton(host))
-    except OSError:
-        return None
-
-
-def _is_blocked_ip(address) -> bool:
-    if address.is_loopback or address.is_link_local or address.is_unspecified:
-        return True
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-        mapped = address.ipv4_mapped
-        return mapped.is_loopback or mapped.is_link_local or mapped.is_unspecified
-    return False
-
-
-def validate_submission_url(url: str) -> str:
-    """Validate a URL before submitting it to JDownloader LinkGrabber."""
-    if not isinstance(url, str) or not url:
-        raise ServiceError("URL must be a non-empty string")
-    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
-        raise ServiceError(f"Invalid URL (contains whitespace or control characters): {url!r}")
-    if "," in url:
-        raise ServiceError(
-            f"Invalid URL (contains unencoded comma delimiter; use %2C instead): {url!r}"
-        )
-    try:
-        parsed = urlsplit(url)
-    except ValueError as e:
-        raise ServiceError(f"Invalid URL {url!r}: {e}") from e
-    scheme = parsed.scheme.lower()
-    if scheme not in _ALLOWED_URL_SCHEMES:
-        raise ServiceError(
-            f"Unsupported URL scheme {parsed.scheme!r}; only http and https URLs are allowed"
-        )
-    hostname = parsed.hostname
-    if not hostname:
-        raise ServiceError(f"Invalid URL (missing hostname): {url!r}")
-    normalized_host = hostname.lower()
-    if normalized_host.endswith("."):
-        normalized_host = normalized_host[:-1]
-    if not normalized_host or not normalized_host.strip("."):
-        raise ServiceError(f"Invalid URL (empty hostname): {url!r}")
-    if normalized_host == "localhost" or normalized_host.endswith(".localhost"):
-        raise ServiceError(f"Refusing loopback URL target: {url!r}")
-    address = _parse_ip_literal(normalized_host)
-    if address is not None and _is_blocked_ip(address):
-        raise ServiceError(f"Refusing loopback, link-local, or unspecified URL target: {url!r}")
-    return url
 
 
 def add_to_grabber(device, links: Iterable[str]):

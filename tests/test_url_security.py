@@ -114,6 +114,15 @@ class UrlSecurityTests(unittest.TestCase):
         self.assertIn("https://example.com/one.zip", output)
         self.assertIn("https://example.com/two.zip", output)
 
+    def test_services_reexports_validate_submission_url(self):
+        from jdsh import url_validation
+
+        self.assertIs(services.validate_submission_url, url_validation.validate_submission_url)
+        self.assertEqual(
+            url_validation.validate_submission_url("https://example.com/file.zip"),
+            "https://example.com/file.zip",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
