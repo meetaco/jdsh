@@ -15,6 +15,8 @@ This tool will use your JDownloader local API, which you will need to enable man
 pip install jdsh
 ```
 
+For reproducible or hardened server deployments, install into a dedicated virtual environment with a hash-verified lockfile (for example, generated via `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and installed with `pip install --require-hashes -r requirements.lock`).
+
 ## Setup
 
 0.  Obviously have **JDownloader 2** installed.
