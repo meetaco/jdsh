@@ -210,7 +210,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
   jd add --clipboard
   jd add "http://site.com/file.exe" --clipboard
   jd grabber
-  jd confirm
+  jd confirm --all
   jd start
 
   # detailed list view:

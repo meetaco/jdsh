@@ -86,7 +86,7 @@ def _build_parser_with_commands():
     p_gr.add_argument("--job", action="append", type=_download_id, metavar="ID", help="Add job ID returned by jd add; repeat for multiple jobs")
     p_gr.add_argument("--json", action="store_true", dest="as_json", help="Print queried link records as JSON (includes URLs and detail fields)")
 
-    p_confirm = command("confirm", 'Move selected LinkGrabber links/packages to the queue. With no IDs, move all pending packages (legacy behavior). Does not explicitly start the controller; JD auto-start settings may apply.', allow_abbrev=False)
+    p_confirm = command("confirm", 'Move selected LinkGrabber links/packages to the queue; requires link IDs, --package ID, or --all. Does not explicitly start the controller; JD auto-start settings may apply.', allow_abbrev=False)
     p_confirm.add_argument("uuids", nargs="*", type=_download_id, metavar="ID", help="LinkGrabber link ID shown by jd grabber")
     p_confirm.add_argument("--package", action="append", type=_download_id, metavar="ID", help="LinkGrabber package ID shown by jd grabber; repeat for multiple packages")
     p_confirm.add_argument("--all", action="store_true", dest="all_links", help="Explicitly select all pending packages; cannot be combined with IDs")
@@ -216,8 +216,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     args = parser.parse_args(_normalize_argv(argv))
     if args.command in SELECTION_OPTION_COMMANDS and not args.uuids and not args.package:
         commands[args.command].error("requires download link IDs or --package ID")
-    if args.command == "confirm" and args.all_links and (args.uuids or args.package):
-        commands["confirm"].error("--all cannot be combined with link IDs or --package ID")
+    if args.command == "confirm":
+        if args.all_links and (args.uuids or args.package):
+            commands["confirm"].error("--all cannot be combined with link IDs or --package ID")
+        if not args.all_links and not args.uuids and not args.package:
+            commands["confirm"].error(
+                "requires link IDs, --package ID, or --all; inspect pending entries with 'jd grabber'"
+            )
     if args.command == "grabber" and any(not host.strip() for host in (args.host or ())):
         commands["grabber"].error("--host requires a nonempty host name")
     if args.command == "reset" and not args.yes:

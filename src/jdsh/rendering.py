@@ -362,8 +362,8 @@ def render_grabber(links, detail=False, *, filtered=False, console=None):
                 _safe_text(json.dumps(link, ensure_ascii=False, indent=2, sort_keys=True)),
                 title=_safe_text(f"LinkGrabber link {link.get('uuid', 'UNKNOWN')}", keep_newlines=False),
             ))
-    render_message("Use 'jd confirm ID' or 'jd confirm --package ID' to move specific Grabber entries. "
-                   "Bare 'jd confirm' / 'jd confirm --all' moves ALL pending packages, regardless of listing filters. "
+    render_message("Use 'jd confirm ID' or 'jd confirm --package ID' to move specific Grabber entries, "
+                   "or 'jd confirm --all' to move ALL pending packages regardless of listing filters. "
                    "Use 'jd start' to start or resume the controller; JD auto-start settings may also apply.", console=console)
 
 

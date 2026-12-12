@@ -60,7 +60,24 @@ class CommandHelpTests(unittest.TestCase):
         device = MagicMock()
         device.linkgrabber.query_packages.return_value = [{'uuid': 123}]
         output = io.StringIO()
-        cli.cmd_confirm(device, None, console=Console(file=output, width=120))
+        cli.cmd_confirm(device, cli._parse_args(['confirm', '--all']), console=Console(file=output, width=120))
         self.assertIn('Submitted confirm request for 1 package ID.', output.getvalue())
         self.assertIn("jd start", output.getvalue())
         device.downloadcontroller.start_downloads.assert_not_called()
+
+    def test_cmd_confirm_guard_rejects_missing_or_conflicting_scope(self):
+        import argparse
+        from jdsh.errors import JDShError
+
+        for bad_args in (
+            None,
+            argparse.Namespace(uuids=[], package=None),
+            argparse.Namespace(uuids=[], package=None, all_links=False),
+            argparse.Namespace(uuids=[1], package=None, all_links=True),
+        ):
+            with self.subTest(args=bad_args):
+                device = MagicMock()
+                with self.assertRaises(JDShError):
+                    cli.cmd_confirm(device, bad_args, console=Console(file=io.StringIO()))
+                device.linkgrabber.query_packages.assert_not_called()
+                device.linkgrabber.move_to_downloadlist.assert_not_called()
