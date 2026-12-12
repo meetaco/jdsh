@@ -120,10 +120,20 @@ class SettingsTests(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, 'Invalid settings'):
                 config.load_settings(path)
 
+    def test_settings_rejects_non_bool_allow_insecure_remote(self):
+        for bad in ('false', 'true', 1, 0, None):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ConfigError, 'ALLOW_INSECURE_REMOTE'):
+                    config.Settings(allow_insecure_remote=bad)
+
     def test_is_loopback_host(self):
-        for host in ('127.0.0.1', '127.0.1.1', '::1', '[::1]', 'localhost', 'LOCALHOST', 'localhost.'):
+        for host in ('127.0.0.1', '127.0.1.1', '::1', '[::1]', 'localhost', 'LOCALHOST', 'localhost.', ' LOCALHOST. '):
             with self.subTest(loopback=host):
                 self.assertTrue(config.is_loopback_host(host))
-        for host in ('0.0.0.0', '::', '192.168.1.10', '10.0.0.1', 'example.org', 'foo.localhost', '::ffff:192.168.1.1'):
+        for host in (
+            '0.0.0.0', '::', '192.168.1.10', '10.0.0.1', 'example.org',
+            'foo.localhost', 'localhost..', '[localhost]', '[127.0.0.1]',
+            '::1%lo', '::1%20@192.168.1.20', '[::1%lo]', '::ffff:192.168.1.1',
+        ):
             with self.subTest(remote=host):
                 self.assertFalse(config.is_loopback_host(host))

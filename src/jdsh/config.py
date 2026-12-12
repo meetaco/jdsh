@@ -19,16 +19,31 @@ except PackageNotFoundError:
 
 
 def is_loopback_host(host: str) -> bool:
-    """Return True only when host is an explicit loopback address or localhost."""
+    """Return True only when host is an explicit loopback address or localhost.
+
+    Does not perform DNS resolution (intentional, to avoid DNS-rebinding/TOCTOU);
+    rejects IPv6 zone/scope IDs (e.g. ``::1%...``) to prevent URL parser confusion.
+    """
     candidate = host.strip()
-    if candidate.startswith("[") and candidate.endswith("]"):
+    if not candidate or "%" in candidate:
+        return False
+    bracketed = candidate.startswith("[") and candidate.endswith("]")
+    if bracketed:
         candidate = candidate[1:-1]
-    if candidate.lower().rstrip(".") == "localhost":
+        if not candidate or "%" in candidate:
+            return False
+        try:
+            addr = ipaddress.ip_address(candidate)
+        except ValueError:
+            return False
+        return isinstance(addr, ipaddress.IPv6Address) and addr.scope_id is None and addr.is_loopback
+    if candidate.lower() in ("localhost", "localhost."):
         return True
     try:
-        return ipaddress.ip_address(candidate).is_loopback
+        addr = ipaddress.ip_address(candidate)
     except ValueError:
         return False
+    return getattr(addr, "scope_id", None) is None and addr.is_loopback
 
 
 @dataclass(frozen=True)

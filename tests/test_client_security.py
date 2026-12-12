@@ -20,13 +20,30 @@ class ClientSecurityTests(unittest.TestCase):
                 api.direct_connect.assert_called_once_with(host, 3128)
 
     def test_connect_rejects_non_loopback_host_without_opt_in(self):
-        for host in ("192.168.1.20", "example.org", "0.0.0.0", "10.0.0.2"):
+        for host in ("192.168.1.20", "example.org", "0.0.0.0", "10.0.0.2", "::1%20@192.168.1.20", "::1%lo"):
             with self.subTest(host=host):
                 api = MagicMock()
                 client = JDClient(config.Settings(host=host, port=3128), api=api)
-                with self.assertRaisesRegex(JDConnectionError, "allow_insecure_remote"):
+                with self.assertRaisesRegex(JDConnectionError, "ALLOW_INSECURE_REMOTE"):
                     client.connect()
                 api.direct_connect.assert_not_called()
+
+    def test_cli_exits_cleanly_for_remote_host_without_opt_in(self):
+        import io
+        from unittest.mock import patch
+        from jdsh import cli
+
+        stderr = io.StringIO()
+        api = MagicMock()
+        with patch.object(cli.config, "load_settings", return_value=config.Settings(host="192.168.1.20", port=3128)), \
+             patch("jdsh.client.Myjdapi", return_value=api), \
+             patch("sys.stderr", stderr):
+            with self.assertRaises(SystemExit) as caught:
+                cli.main(["status"])
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("ALLOW_INSECURE_REMOTE", stderr.getvalue())
+        self.assertNotIn("Traceback", stderr.getvalue())
+        api.direct_connect.assert_not_called()
 
     def test_connect_allows_non_loopback_host_with_explicit_opt_in(self):
         api = MagicMock()
