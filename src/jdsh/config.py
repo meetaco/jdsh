@@ -1,6 +1,7 @@
 """Explicit settings loading; importing this module does not read config files."""
 
 import configparser
+import ipaddress
 import math
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
@@ -17,11 +18,25 @@ except PackageNotFoundError:
     VERSION = "0.0.0"
 
 
+def is_loopback_host(host: str) -> bool:
+    """Return True only when host is an explicit loopback address or localhost."""
+    candidate = host.strip()
+    if candidate.startswith("[") and candidate.endswith("]"):
+        candidate = candidate[1:-1]
+    if candidate.lower().rstrip(".") == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(candidate).is_loopback
+    except ValueError:
+        return False
+
+
 @dataclass(frozen=True)
 class Settings:
     host: str = "127.0.0.1"
     port: int = 3128
     refresh_rate: float = 1.0
+    allow_insecure_remote: bool = False
 
     def __post_init__(self):
         if not self.host.strip():
@@ -30,6 +45,8 @@ class Settings:
             raise ConfigError("PORT must be between 1 and 65535")
         if not math.isfinite(self.refresh_rate) or self.refresh_rate <= 0:
             raise ConfigError("REFRESH_RATE must be a finite positive number")
+        if not isinstance(self.allow_insecure_remote, bool):
+            raise ConfigError("ALLOW_INSECURE_REMOTE must be a boolean")
 
 
 def load_settings(path: Optional[Path] = None) -> Settings:
@@ -61,6 +78,9 @@ def load_settings(path: Optional[Path] = None) -> Settings:
                 host=parser.get("settings", "host", fallback="127.0.0.1").strip(),
                 port=parser.getint("settings", "port", fallback=3128),
                 refresh_rate=parser.getfloat("settings", "refresh_rate", fallback=1.0),
+                allow_insecure_remote=parser.getboolean(
+                    "settings", "allow_insecure_remote", fallback=False
+                ),
             )
         except (ValueError, configparser.Error, ConfigError) as e:
             raise ConfigError(f"Invalid settings in {candidate}: {e}") from e
