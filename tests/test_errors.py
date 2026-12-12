@@ -12,7 +12,7 @@ from jdsh.errors import ConfigError, JDConnectionError, ServiceError, StatsError
 class ClientErrorTests(unittest.TestCase):
     def test_connection_uses_injected_settings(self):
         api = MagicMock()
-        client = JDClient(config.Settings('jd.local', 1234), api=api)
+        client = JDClient(config.Settings('jd.local', 1234, allow_insecure_remote=True), api=api)
         self.assertIs(client.connect(), api.get_device.return_value)
         api.direct_connect.assert_called_once_with('jd.local', 1234)
 
@@ -70,16 +70,16 @@ class CLIErrorTests(unittest.TestCase):
         self.assertNotIn('Traceback', stderr.getvalue())
 
     def test_api_failures_use_stderr_exit_one_without_success_output(self):
-        cases = [('status', 'downloadcontroller', 'get_current_state'),
-                 ('list', 'downloads', 'query_links'), ('grabber', 'linkgrabber', 'query_links'),
-                 ('start', 'downloadcontroller', 'start_downloads'),
-                 ('clear', 'downloads', 'cleanup'), ('confirm', 'linkgrabber', 'move_to_downloadlist')]
-        for command, namespace, method in cases:
-            with self.subTest(command=command):
+        cases = [(['status'], 'downloadcontroller', 'get_current_state'),
+                 (['list'], 'downloads', 'query_links'), (['grabber'], 'linkgrabber', 'query_links'),
+                 (['start'], 'downloadcontroller', 'start_downloads'),
+                 (['clear'], 'downloads', 'cleanup'), (['confirm', '--all'], 'linkgrabber', 'move_to_downloadlist')]
+        for argv, namespace, method in cases:
+            with self.subTest(argv=argv):
                 client = MagicMock()
                 client.connect.return_value.linkgrabber.query_packages.return_value = [{'uuid': 123}]
                 getattr(getattr(client.connect.return_value, namespace), method).side_effect = RuntimeError('API unavailable')
-                self.run_failure([command], client, 'API unavailable')
+                self.run_failure(argv, client, 'API unavailable')
 
     def test_json_failure_does_not_write_stdout(self):
         client = MagicMock()

@@ -4,7 +4,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import arguments, config, rendering, services, tui, url_inputs
+from . import arguments, config, rendering, services, tui, url_inputs, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -107,7 +107,11 @@ def cmd_add(device, args, *, console=None):
         use_clipboard=args.clipboard,
     )
     job_id = services.add_to_grabber(device, links)
-    rendering.render_message("Submitted links to Grabber. Inspect 'jd grabber', then use 'jd confirm ID' or 'jd confirm --package ID'. Bare 'jd confirm' moves ALL pending packages. Use 'jd start' to start or resume downloads.", console=console)
+    if args.clipboard:
+        rendering.render_message(f"Submitted {len(links)} URL(s) from input/clipboard:", console=console)
+        for link in links:
+            rendering.render_message(f"  - {link}", console=console)
+    rendering.render_message("Submitted links to Grabber. Inspect 'jd grabber', then use 'jd confirm ID', 'jd confirm --package ID', or 'jd confirm --all'. Use 'jd start' to start or resume downloads.", console=console)
 
     if job_id is not None:
         rendering.render_message(f"Add job ID: {job_id}. Inspect with 'jd grabber --job {job_id}'; crawling may still be in progress.", console=console)
@@ -117,11 +121,16 @@ def cmd_add(device, args, *, console=None):
 
 def cmd_confirm(device, args, *, console=None):
     links, packages = getattr(args, "uuids", None) or (), getattr(args, "package", None) or ()
+    all_links = bool(getattr(args, "all_links", False))
+    if all_links and (links or packages):
+        raise JDShError("--all cannot be combined with link IDs or --package ID")
     if links or packages:
         selection = services.confirm_grabber_selection(device, links, packages)
         _render_selection_request("confirm", selection, console=console)
         rendering.render_message("Use jd ls to inspect the queue; jd start starts or resumes the controller.", console=console)
         return
+    if not all_links:
+        raise JDShError("confirm requires link IDs, --package ID, or --all")
     count = services.confirm_grabber(device)
     if not count:
         rendering.render_message("No pending packages.", console=console)
@@ -204,7 +213,7 @@ def _execute(action, *args):
         return action(*args)
     except Exception as e:
         logging.getLogger(__name__).debug("Command failed", exc_info=True)
-        print(f"Error: {e}", file=sys.stderr)
+        print(f"Error: {utils.sanitize_terminal_text(e, keep_newlines=False)}", file=sys.stderr)
         raise SystemExit(1) from e
 
 
