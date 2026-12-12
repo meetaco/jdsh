@@ -1,5 +1,6 @@
 from datetime import datetime
 import re
+import unicodedata
 from typing import Any, Optional
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -150,6 +151,46 @@ def redact_link_record(link: Any) -> Any:
     copy = dict(link)
     copy["url"] = redacted_url
     return copy
+
+
+# Match 7-bit and 8-bit ANSI/VT escape sequences:
+# OSC (BEL, 7-bit ST ESC\, or 8-bit ST \x9c), CSI, DCS/SOS/PM/APC, and 2-byte ESC.
+_ANSI_ESCAPE_RE = re.compile(
+    r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?"
+    r"|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^\x1b\x9c]*(?:\x1b\\|\x9c)?"
+    r"|\x1b[@-Z\\-_]"
+)
+
+
+def _is_unsafe_char(ch: str) -> bool:
+    code = ord(ch)
+    if code < 32 or 127 <= code <= 159:
+        return True
+    return unicodedata.category(ch) == "Cf"
+
+
+def sanitize_terminal_text(value: object, *, keep_newlines: bool = True) -> str:
+    """Strip ANSI/OSC/CSI escape sequences, C0/C1 controls, and BiDi/format chars."""
+    text = _ANSI_ESCAPE_RE.sub("", str(value))
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if keep_newlines:
+        out = []
+        for ch in text:
+            if ch == "\n":
+                out.append("\n")
+            elif ch == "\t":
+                out.append(" ")
+            elif not _is_unsafe_char(ch):
+                out.append(ch)
+        return "".join(out)
+    out = []
+    for ch in text:
+        if ch in ("\n", "\t"):
+            out.append(" ")
+        elif not _is_unsafe_char(ch):
+            out.append(ch)
+    return "".join(out)
 
 
 def human_size(bytes_val: Optional[Number]) -> str:

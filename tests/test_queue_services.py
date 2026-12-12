@@ -145,8 +145,8 @@ class QueueCommandFailureTests(unittest.TestCase):
     def test_mutation_failures_never_print_success_or_retry(self):
         cases = (
             (["add", "https://example.org"], "linkgrabber", "add_links"),
-            (["confirm"], "linkgrabber", "query_packages"),
-            (["confirm"], "linkgrabber", "move_to_downloadlist"),
+            (["confirm", "--all"], "linkgrabber", "query_packages"),
+            (["confirm", "--all"], "linkgrabber", "move_to_downloadlist"),
             (["remove", "123"], "downloads", "remove_links"),
             (["start"], "downloadcontroller", "start_downloads"),
             (["stop"], "downloadcontroller", "stop_downloads"),

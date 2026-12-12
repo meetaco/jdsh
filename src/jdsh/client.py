@@ -150,6 +150,13 @@ class JDClient:
         self.device = None
 
     def connect(self):
+        if not self.settings.allow_insecure_remote and not config.is_loopback_host(self.settings.host):
+            raise JDConnectionError(
+                f"Refusing unencrypted, unauthenticated connection to non-loopback host "
+                f"{self.settings.host!r}. Forward the port over SSH/VPN to localhost, or set "
+                f"'ALLOW_INSECURE_REMOTE = true' in [settings] (e.g. ~/.config/jdsh/jdsh.conf) "
+                f"to explicitly opt in."
+            )
         try:
             if not self.api.direct_connect(self.settings.host, self.settings.port):
                 raise ConnectionError("direct connection was not established")
