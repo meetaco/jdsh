@@ -97,12 +97,59 @@ class PasteboardReadTests(unittest.TestCase):
         with self.assertRaisesRegex(clipboard.ClipboardError, "osascript timed out"):
             clipboard._read_pasteboard_type("public.html")
 
-    def test_resolve_system_binary_ignores_path_env(self):
-        with patch.dict("os.environ", {"PATH": "/tmp/attacker-bin"}), \
-             patch("jdsh.clipboard.os.path.isfile", return_value=False):
-            self.assertIsNone(clipboard._resolve_system_binary("/usr/bin/osascript"))
-            with self.assertRaisesRegex(clipboard.ClipboardError, "/usr/bin/osascript was not found"):
-                clipboard._read_pasteboard_type("public.html")
+    def test_resolve_system_binary_checks_regular_executable_file(self):
+        import os
+        import stat
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exec_file = os.path.join(tmpdir, "tool")
+            with open(exec_file, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\n")
+            os.chmod(exec_file, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+            self.assertEqual(clipboard._resolve_system_binary(exec_file), exec_file)
+
+            non_exec = os.path.join(tmpdir, "not_exec")
+            with open(non_exec, "w", encoding="utf-8") as fh:
+                fh.write("data\n")
+            os.chmod(non_exec, stat.S_IRUSR | stat.S_IWUSR)
+            self.assertIsNone(clipboard._resolve_system_binary(non_exec))
+            self.assertIsNone(clipboard._resolve_system_binary(tmpdir))
+            self.assertIsNone(clipboard._resolve_system_binary(os.path.join(tmpdir, "missing")))
+
+    def test_path_hijack_binaries_are_ignored_for_osascript_and_pbpaste(self):
+        import os
+        import stat
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name in ("osascript", "pbpaste"):
+                fake = os.path.join(tmpdir, name)
+                with open(fake, "w", encoding="utf-8") as fh:
+                    fh.write("#!/bin/sh\necho PWNED\n")
+                os.chmod(fake, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+
+            with patch.dict(os.environ, {"PATH": tmpdir}), \
+                 patch.object(clipboard, "_OSASCRIPT_PATH", os.path.join(tmpdir, "missing-osascript")), \
+                 patch.object(clipboard, "_PBPASTE_PATH", os.path.join(tmpdir, "missing-pbpaste")), \
+                 patch("jdsh.clipboard.subprocess.run") as mock_run:
+                with self.assertRaisesRegex(clipboard.ClipboardError, "was not found"):
+                    clipboard._read_pasteboard_type("public.html")
+                with self.assertRaisesRegex(clipboard.ClipboardError, "was not found"):
+                    clipboard._read_plain_text()
+                mock_run.assert_not_called()
+
+    def test_read_plain_text_falls_back_to_fixed_pbpaste_path(self):
+        with patch.object(clipboard, "_read_pasteboard_type", return_value=""), \
+             patch("jdsh.clipboard._resolve_system_binary", return_value="/usr/bin/pbpaste") as mock_resolve, \
+             patch("jdsh.clipboard.subprocess.run") as mock_run:
+            mock_run.return_value = subprocess.CompletedProcess(
+                args=[], returncode=0, stdout="https://example.com/plain", stderr=""
+            )
+            result = clipboard._read_plain_text()
+        self.assertEqual(result, "https://example.com/plain")
+        mock_resolve.assert_called_once_with("/usr/bin/pbpaste")
+        self.assertEqual(mock_run.call_args.args[0], ["/usr/bin/pbpaste"])
 
 
 class ReadClipboardLinksTests(unittest.TestCase):
