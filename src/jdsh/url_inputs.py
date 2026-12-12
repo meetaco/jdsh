@@ -13,7 +13,14 @@ ClipboardReader = Callable[[], Iterable[str]]
 
 def _read_url_file(path: str) -> List[str]:
     if path == "-":
-        return [line.strip() for line in sys.stdin if line.strip()]
+        lines = []
+        for idx, line in enumerate(sys.stdin):
+            if idx == 0:
+                line = line.lstrip("\ufeff")
+            stripped = line.strip()
+            if stripped:
+                lines.append(stripped)
+        return lines
     with open(path, encoding="utf-8-sig") as url_file:
         return [line.strip() for line in url_file if line.strip()]
 

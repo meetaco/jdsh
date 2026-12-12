@@ -263,11 +263,12 @@ def show_download(device, link_id):
     except Exception as e:
         raise ShowError(f"Failed to query download URLs: {e}") from e
 
+    redacted_link = redact_link_record(link)
     return {
-        "link": redact_link_record(link),
+        "link": redacted_link,
         "package": package,
         "downloadUrls": redact_url_values(download_urls),
-        "diagnosis": diagnose_link(link),
+        "diagnosis": diagnose_link(redacted_link),
     }
 
 
