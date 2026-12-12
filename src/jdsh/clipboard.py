@@ -1,37 +1,110 @@
 import json
+import re
 import shutil
 import subprocess
 import sys
 from html.parser import HTMLParser
 from typing import Iterable, List, Optional
+from urllib.parse import urlsplit
 
 
 from .errors import JDShError
 
 
 _COMMAND_TIMEOUT_SECONDS = 5
+_ALLOWED_SCHEMES = frozenset({"http", "https"})
+_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+_HIDDEN_STYLE_RE = re.compile(
+    r"(?:^|;)\s*(?:"
+    r"display\s*:\s*none"
+    r"|visibility\s*:\s*hidden"
+    r"|opacity\s*:\s*(?:0+(?:\.0*)?|\.0+)(?:\s*!important)?(?:\s*;|\s*$)"
+    r"|font-size\s*:\s*(?:0+(?:\.0*)?|\.0+)(?:px|pt|em|rem|%)?(?:\s*!important)?(?:\s*;|\s*$)"
+    r")",
+    re.IGNORECASE,
+)
+_NON_VISIBLE_TAGS = frozenset({"template", "script", "style", "noscript"})
+_VOID_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
 
 
 class ClipboardError(JDShError):
     """Raised when clipboard contents cannot be read or contain no links."""
 
 
+def _is_hidden_attrs(tag: str, attrs) -> bool:
+    if tag in _NON_VISIBLE_TAGS:
+        return True
+    for name, value in attrs:
+        lowered = name.lower()
+        if lowered == "hidden":
+            return True
+        if lowered == "style" and value:
+            cleaned = _CSS_COMMENT_RE.sub("", value)
+            if _HIDDEN_STYLE_RE.search(cleaned):
+                return True
+    return False
+
+
+def _is_safe_http_href(value: str) -> bool:
+    candidate = value.strip()
+    if not candidate:
+        return False
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in candidate):
+        return False
+    try:
+        parsed = urlsplit(candidate)
+    except ValueError:
+        return False
+    if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+        return False
+    hostname = parsed.hostname
+    return bool(hostname and hostname.strip("."))
+
+
 class _HrefParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.links: List[str] = []
+        self._hidden_stack: List[tuple] = []
+
+    def _is_in_hidden_ancestor(self) -> bool:
+        return any(hidden for _, hidden in self._hidden_stack)
 
     def handle_starttag(self, tag, attrs) -> None:
-        if tag.lower() != "a":
+        lowered_tag = tag.lower()
+        hidden = _is_hidden_attrs(lowered_tag, attrs)
+        if lowered_tag not in _VOID_TAGS:
+            self._hidden_stack.append((lowered_tag, hidden))
+        if lowered_tag != "a" or hidden or self._is_in_hidden_ancestor():
             return
         for name, value in attrs:
             if name.lower() == "href" and value:
-                self.links.append(value)
+                href = value.strip()
+                if _is_safe_http_href(href):
+                    self.links.append(href)
+                break
+
+    def handle_endtag(self, tag) -> None:
+        lowered_tag = tag.lower()
+        for idx in range(len(self._hidden_stack) - 1, -1, -1):
+            if self._hidden_stack[idx][0] == lowered_tag:
+                del self._hidden_stack[idx:]
                 break
 
     # Be lenient if clipboard HTML contains the syntactic (though invalid) form <a .../>.
     def handle_startendtag(self, tag, attrs) -> None:
-        self.handle_starttag(tag, attrs)
+        lowered_tag = tag.lower()
+        if lowered_tag != "a" or _is_hidden_attrs(lowered_tag, attrs) or self._is_in_hidden_ancestor():
+            return
+        for name, value in attrs:
+            if name.lower() == "href" and value:
+                href = value.strip()
+                if _is_safe_http_href(href):
+                    self.links.append(href)
+                break
 
 
 def dedupe_preserve_order(values: Iterable[str]) -> List[str]:
