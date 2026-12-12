@@ -1,6 +1,6 @@
 import json
+import os
 import re
-import shutil
 import subprocess
 import sys
 from html.parser import HTMLParser
@@ -12,6 +12,8 @@ from .errors import JDShError
 
 
 _COMMAND_TIMEOUT_SECONDS = 5
+_OSASCRIPT_PATH = "/usr/bin/osascript"
+_PBPASTE_PATH = "/usr/bin/pbpaste"
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
 _CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 _HIDDEN_STYLE_RE = re.compile(
@@ -28,6 +30,12 @@ _VOID_TAGS = frozenset({
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr",
 })
+
+
+def _resolve_system_binary(path: str) -> Optional[str]:
+    if os.path.isfile(path) and os.access(path, os.X_OK):
+        return path
+    return None
 
 
 class ClipboardError(JDShError):
@@ -152,9 +160,9 @@ def _run_command(command: List[str]) -> subprocess.CompletedProcess:
 
 
 def _read_pasteboard_type(type_name: str) -> str:
-    osascript = shutil.which("osascript")
+    osascript = _resolve_system_binary(_OSASCRIPT_PATH)
     if not osascript:
-        raise ClipboardError("failed to read macOS clipboard: osascript was not found")
+        raise ClipboardError(f"failed to read macOS clipboard: {_OSASCRIPT_PATH} was not found")
 
     script = "\n".join(
         [
@@ -180,7 +188,7 @@ def _read_plain_text() -> str:
     except ClipboardError as exc:
         pasteboard_error = exc
 
-    pbpaste = shutil.which("pbpaste")
+    pbpaste = _resolve_system_binary(_PBPASTE_PATH)
     if not pbpaste:
         if pasteboard_error:
             raise pasteboard_error
