@@ -267,6 +267,29 @@ class CheckCommandTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Failed to start online status check", stderr.getvalue())
 
+    def test_render_check_deduplicates_matching_status_id_and_label(self):
+        from jdsh import rendering
+
+        output = io.StringIO()
+        rendering.render_check(
+            {"uuid": 123, "name": "file.zip", "availableStatus": {"id": "TRUE", "label": "TRUE"}},
+            console=Console(file=output, force_terminal=False, width=120),
+        )
+        text = output.getvalue()
+        self.assertIn("Availability", text)
+        self.assertIn("TRUE", text)
+        self.assertNotIn("TRUE (TRUE)", text)
+
+    def test_render_check_handles_missing_available_status(self):
+        from jdsh import rendering
+
+        output = io.StringIO()
+        rendering.render_check(
+            {"uuid": 123, "name": "file.zip", "availableStatus": None},
+            console=Console(file=output, force_terminal=False, width=120),
+        )
+        self.assertIn("UNKNOWN", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
