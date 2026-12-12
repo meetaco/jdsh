@@ -11,7 +11,7 @@ from rich.text import Text
 
 from . import config, utils
 from .stats import partition_links, summarize_transfers, transfer_progress
-from .diagnostics import availability_label, diagnose_link
+from .diagnostics import availability_label, diagnose_link, format_availability_status
 
 # Presentation order only; API request fields are defined in client.py.
 LINK_DETAIL_FIELDS = (
@@ -270,7 +270,7 @@ def render_why(payload, *, console=None):
 
 
 def render_check(payload, *, console=None):
-    availability = availability_label({"advancedStatus": {"AvailableStatus": payload.get("availableStatus")}})
+    availability = format_availability_status(payload.get("availableStatus"))
     _render_key_value_table(
         (
             ("ID", payload.get("uuid")),

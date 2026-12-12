@@ -85,6 +85,6 @@ class CommandHelpTests(unittest.TestCase):
     def test_top_level_help_documents_explicit_confirm_all_requirement(self):
         output = io.StringIO()
         cli.print_help(console=Console(file=output, width=160))
-        text = output.getvalue()
-        self.assertIn('--all', text)
-        self.assertNotIn('no IDs means all pending packages', text)
+        normalized = ' '.join(output.getvalue().split())
+        self.assertIn('or --all pending packages', normalized)
+        self.assertNotIn('no IDs means all pending packages', normalized)

@@ -267,28 +267,28 @@ class CheckCommandTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Failed to start online status check", stderr.getvalue())
 
-    def test_render_check_deduplicates_matching_status_id_and_label(self):
+    def test_render_check_formats_availability_variants(self):
         from jdsh import rendering
 
-        output = io.StringIO()
-        rendering.render_check(
-            {"uuid": 123, "name": "file.zip", "availableStatus": {"id": "TRUE", "label": "TRUE"}},
-            console=Console(file=output, force_terminal=False, width=120),
+        cases = (
+            ({"id": "FALSE", "label": "Offline"}, "FALSE (Offline)", None),
+            ({"id": "TRUE", "label": "TRUE"}, "TRUE", "TRUE (TRUE)"),
+            ({"id": "TRUE"}, "TRUE", "TRUE ("),
+            ({"id": "TRUE", "label": ""}, "TRUE", "TRUE ("),
+            (None, "UNKNOWN", None),
         )
-        text = output.getvalue()
-        self.assertIn("Availability", text)
-        self.assertIn("TRUE", text)
-        self.assertNotIn("TRUE (TRUE)", text)
-
-    def test_render_check_handles_missing_available_status(self):
-        from jdsh import rendering
-
-        output = io.StringIO()
-        rendering.render_check(
-            {"uuid": 123, "name": "file.zip", "availableStatus": None},
-            console=Console(file=output, force_terminal=False, width=120),
-        )
-        self.assertIn("UNKNOWN", output.getvalue())
+        for status, expected, unexpected in cases:
+            with self.subTest(status=status):
+                output = io.StringIO()
+                rendering.render_check(
+                    {"uuid": 123, "name": "file.zip", "availableStatus": status},
+                    console=Console(file=output, force_terminal=False, width=120),
+                )
+                text = output.getvalue()
+                self.assertIn("Availability", text)
+                self.assertIn(expected, text)
+                if unexpected is not None:
+                    self.assertNotIn(unexpected, text)
 
 
 if __name__ == "__main__":
