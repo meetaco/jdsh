@@ -221,7 +221,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
             commands["confirm"].error("--all cannot be combined with link IDs or --package ID")
         if not args.all_links and not args.uuids and not args.package:
             commands["confirm"].error(
-                "confirm requires link IDs, --package ID, or --all; inspect pending entries with 'jd grabber'"
+                "requires link IDs, --package ID, or --all; inspect pending entries with 'jd grabber'"
             )
     if args.command == "grabber" and any(not host.strip() for host in (args.host or ())):
         commands["grabber"].error("--host requires a nonempty host name")

@@ -117,12 +117,15 @@ def cmd_add(device, args, *, console=None):
 
 def cmd_confirm(device, args, *, console=None):
     links, packages = getattr(args, "uuids", None) or (), getattr(args, "package", None) or ()
+    all_links = bool(getattr(args, "all_links", False))
+    if all_links and (links or packages):
+        raise JDShError("--all cannot be combined with link IDs or --package ID")
     if links or packages:
         selection = services.confirm_grabber_selection(device, links, packages)
         _render_selection_request("confirm", selection, console=console)
         rendering.render_message("Use jd ls to inspect the queue; jd start starts or resumes the controller.", console=console)
         return
-    if not getattr(args, "all_links", False):
+    if not all_links:
         raise JDShError("confirm requires link IDs, --package ID, or --all")
     count = services.confirm_grabber(device)
     if not count:
