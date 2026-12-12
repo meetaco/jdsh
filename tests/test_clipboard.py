@@ -58,9 +58,9 @@ class ClipboardFallbackTests(unittest.TestCase):
 
 
 class PasteboardReadTests(unittest.TestCase):
-    @patch("jdsh.clipboard.shutil.which", return_value="/usr/bin/osascript")
+    @patch("jdsh.clipboard._resolve_system_binary", return_value="/usr/bin/osascript")
     @patch("jdsh.clipboard.subprocess.run")
-    def test_read_pasteboard_type_invokes_osascript(self, mock_run, mock_which):
+    def test_read_pasteboard_type_invokes_osascript(self, mock_run, mock_resolve):
         mock_run.return_value = subprocess.CompletedProcess(
             args=[], returncode=0, stdout='<a href="https://example.com">x</a>', stderr=""
         )
@@ -68,7 +68,7 @@ class PasteboardReadTests(unittest.TestCase):
         result = clipboard._read_pasteboard_type("public.html")
 
         self.assertIn("https://example.com", result)
-        mock_which.assert_called_once_with("osascript")
+        mock_resolve.assert_called_once_with("/usr/bin/osascript")
         command = mock_run.call_args.args[0]
         self.assertEqual(command[:3], ["/usr/bin/osascript", "-l", "JavaScript"])
         self.assertIn("public.html", command[-1])
@@ -77,9 +77,9 @@ class PasteboardReadTests(unittest.TestCase):
             mock_run.call_args.kwargs["timeout"], clipboard._COMMAND_TIMEOUT_SECONDS
         )
 
-    @patch("jdsh.clipboard.shutil.which", return_value="/usr/bin/osascript")
+    @patch("jdsh.clipboard._resolve_system_binary", return_value="/usr/bin/osascript")
     @patch("jdsh.clipboard.subprocess.run")
-    def test_read_pasteboard_type_reports_osascript_error(self, mock_run, _mock_which):
+    def test_read_pasteboard_type_reports_osascript_error(self, mock_run, _mock_resolve):
         mock_run.return_value = subprocess.CompletedProcess(
             args=[], returncode=1, stdout="", stderr="pasteboard denied\n"
         )
@@ -87,15 +87,22 @@ class PasteboardReadTests(unittest.TestCase):
         with self.assertRaisesRegex(clipboard.ClipboardError, "pasteboard denied"):
             clipboard._read_pasteboard_type("public.html")
 
-    @patch("jdsh.clipboard.shutil.which", return_value="/usr/bin/osascript")
+    @patch("jdsh.clipboard._resolve_system_binary", return_value="/usr/bin/osascript")
     @patch("jdsh.clipboard.subprocess.run")
-    def test_read_pasteboard_type_reports_timeout(self, mock_run, _mock_which):
+    def test_read_pasteboard_type_reports_timeout(self, mock_run, _mock_resolve):
         mock_run.side_effect = subprocess.TimeoutExpired(
             cmd=["/usr/bin/osascript"], timeout=clipboard._COMMAND_TIMEOUT_SECONDS
         )
 
         with self.assertRaisesRegex(clipboard.ClipboardError, "osascript timed out"):
             clipboard._read_pasteboard_type("public.html")
+
+    def test_resolve_system_binary_ignores_path_env(self):
+        with patch.dict("os.environ", {"PATH": "/tmp/attacker-bin"}), \
+             patch("jdsh.clipboard.os.path.isfile", return_value=False):
+            self.assertIsNone(clipboard._resolve_system_binary("/usr/bin/osascript"))
+            with self.assertRaisesRegex(clipboard.ClipboardError, "/usr/bin/osascript was not found"):
+                clipboard._read_pasteboard_type("public.html")
 
 
 class ReadClipboardLinksTests(unittest.TestCase):
