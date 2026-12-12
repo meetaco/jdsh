@@ -107,3 +107,33 @@ class SettingsTests(unittest.TestCase):
             path = Path(directory) / 'settings'
             path.write_text('[settings]\n', encoding='utf-8')
             self.assertEqual(config.load_settings(path), config.Settings())
+
+    def test_allow_insecure_remote_boolean_parsing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'settings'
+            path.write_text('[settings]\nHOST=10.0.0.5\nALLOW_INSECURE_REMOTE=true\n', encoding='utf-8')
+            settings = config.load_settings(path)
+            self.assertTrue(settings.allow_insecure_remote)
+            self.assertEqual(settings.host, '10.0.0.5')
+
+            path.write_text('[settings]\nALLOW_INSECURE_REMOTE=maybe\n', encoding='utf-8')
+            with self.assertRaisesRegex(ConfigError, 'Invalid settings'):
+                config.load_settings(path)
+
+    def test_settings_rejects_non_bool_allow_insecure_remote(self):
+        for bad in ('false', 'true', 1, 0, None):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ConfigError, 'ALLOW_INSECURE_REMOTE'):
+                    config.Settings(allow_insecure_remote=bad)
+
+    def test_is_loopback_host(self):
+        for host in ('127.0.0.1', '127.0.1.1', '::1', '[::1]', 'localhost', 'LOCALHOST', 'localhost.', ' LOCALHOST. '):
+            with self.subTest(loopback=host):
+                self.assertTrue(config.is_loopback_host(host))
+        for host in (
+            '0.0.0.0', '::', '192.168.1.10', '10.0.0.1', 'example.org',
+            'foo.localhost', 'localhost..', '[localhost]', '[127.0.0.1]',
+            '::1%lo', '::1%20@192.168.1.20', '[::1%lo]', '::ffff:192.168.1.1',
+        ):
+            with self.subTest(remote=host):
+                self.assertFalse(config.is_loopback_host(host))

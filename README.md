@@ -15,14 +15,16 @@ This tool will use your JDownloader local API, which you will need to enable man
 pip install jdsh
 ```
 
+For reproducible or hardened server deployments, install into a dedicated virtual environment with a hash-verified lockfile (for example, generated via `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and installed with `pip install --require-hashes -r requirements.lock`).
+
 ## Setup
 
 0.  Obviously have **JDownloader 2** installed.
 1.  Enable JDownloader's Local API:
     *   Edit `<JD_FOLDER>/cfg/org.jdownloader.api.RemoteAPIConfig.json`.
     *   Set `"deprecatedapienabled": true`
-    *   _(Optional)_ you may also need to set `deprecatedapilocalhostonly` to `false` if you want to access it from remote.
-    *   **Security:** JDownloader states that the deprecated API has no authentication or encryption by default. Keep it restricted to localhost unless remote access is necessary. If you enable remote access, restrict the port to trusted hosts through a VPN, SSH tunnel, and/or firewall; do not expose it to untrusted networks. See [JDownloader team guidance](https://board.jdownloader.org/showthread.php?p=547625).
+    *   Keep `"deprecatedapilocalhostonly": true` (default). **Do not** expose the deprecated local API directly to a network: it uses unencrypted HTTP with no authentication.
+    *   For remote servers, keep the API bound to localhost on the server and forward the port over SSH (for example, `ssh -N -L 3128:127.0.0.1:3128 user@server`) or a trusted private tunnel. See [JDownloader team guidance](https://board.jdownloader.org/showthread.php?p=547625).
     *   Restart JDownloader.
 
 ## Usage
@@ -490,6 +492,10 @@ errors. An empty `[settings]` section uses defaults and still takes precedence
 over `jdsh.config`. Settings are loaded at startup rather than import time. `HOST` must be nonempty, `PORT`
 must be between 1 and 65535, and `REFRESH_RATE` must be finite and positive. TUI polling has a minimum interval of 0.1
 seconds.
+Because JDownloader's deprecated local API uses unencrypted, unauthenticated HTTP,
+JDSH refuses non-loopback `HOST` values by default. Use SSH port forwarding to
+connect via `127.0.0.1`, or explicitly set `ALLOW_INSECURE_REMOTE = true` if you
+are connecting over a trusted private network/VPN.
 `jd help` remains available even if settings are invalid.
 
 ```ini
@@ -499,6 +505,9 @@ seconds.
 
 # update interval of interactive mode, in seconds
 # REFRESH_RATE = 1.0
+
+# allow plaintext, unauthenticated connection to a non-loopback HOST (default: false)
+# ALLOW_INSECURE_REMOTE = false
 ```
 
 ---

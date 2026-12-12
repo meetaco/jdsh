@@ -142,12 +142,16 @@ def print_help(*, console=None):
     console.print()
 
 
+def _safe_text(value, *, keep_newlines=True):
+    return Text(utils.sanitize_terminal_text(value, keep_newlines=keep_newlines))
+
+
 def _raw_value(value):
     if value is None:
         return "null"
     if isinstance(value, bool):
         return "true" if value else "false"
-    return str(value)
+    return utils.sanitize_terminal_text(value)
 
 
 def _raw_size(value):
@@ -166,10 +170,12 @@ def _raw_detail_text(data, preferred_fields=LINK_DETAIL_FIELDS):
     detail = Text()
     for index, field in enumerate(fields):
         value = data.get(field)
-        detail.append(f"{field}:", style="bold")
+        detail.append(f"{utils.sanitize_terminal_text(field)}:", style="bold")
         if isinstance(value, (dict, list)):
             detail.append("\n")
-            detail.append(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
+            detail.append(utils.sanitize_terminal_text(
+                json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
+            ))
         else:
             detail.append(" ")
             detail.append(_raw_value(value))
@@ -181,15 +187,17 @@ def _raw_detail_text(data, preferred_fields=LINK_DETAIL_FIELDS):
 def _diagnosis_text(diagnosis):
     text = Text()
     text.append("state: ", style="bold")
-    text.append(str(diagnosis.get("state", "UNKNOWN")))
+    text.append(utils.sanitize_terminal_text(diagnosis.get("state", "UNKNOWN")))
     text.append("\nreason: ", style="bold")
-    text.append(str(diagnosis.get("reason", "")))
+    text.append(utils.sanitize_terminal_text(diagnosis.get("reason", "")))
     text.append("\nsource: ", style="bold")
-    text.append(str(diagnosis.get("source", "unknown")))
+    text.append(utils.sanitize_terminal_text(diagnosis.get("source", "unknown")))
     evidence = diagnosis.get("evidence")
     if evidence:
         text.append("\nevidence:\n", style="bold")
-        text.append(json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True))
+        text.append(utils.sanitize_terminal_text(
+            json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True)
+        ))
     return text
 
 
@@ -197,7 +205,7 @@ def render_show(payload, link_id, *, console=None):
     console = Console() if console is None else console
     console.print(Panel(
         _raw_detail_text(payload["link"]),
-        title=Text(f"Link: {payload['link'].get('name') or link_id}"),
+        title=_safe_text(f"Link: {payload['link'].get('name') or link_id}", keep_newlines=False),
         border_style="dim white",
         expand=False,
     ))
@@ -217,7 +225,7 @@ def render_show(payload, link_id, *, console=None):
     ))
 
     console.print(Panel(
-        Text(json.dumps(payload["downloadUrls"], ensure_ascii=False, indent=2, sort_keys=True)),
+        _safe_text(json.dumps(payload["downloadUrls"], ensure_ascii=False, indent=2, sort_keys=True)),
         title="Download URLs",
         border_style="dim white",
         expand=False,
@@ -230,15 +238,15 @@ def render_why(payload, *, console=None):
     table = Table(box=None, show_header=False, padding=(0, 1))
     table.add_column("Field", style="bold")
     table.add_column("Value")
-    table.add_row("ID", str(payload["uuid"]))
-    table.add_row("Name", Text(str(payload.get("name") or "null")))
-    table.add_row("State", str(diagnosis["state"]))
-    table.add_row("Availability", availability_label({"advancedStatus": payload.get("advancedStatus")}))
-    table.add_row("Reason", str(diagnosis["reason"]))
-    table.add_row("Source", str(diagnosis["source"]))
+    table.add_row("ID", _safe_text(payload["uuid"], keep_newlines=False))
+    table.add_row("Name", _safe_text(payload.get("name") or "null", keep_newlines=False))
+    table.add_row("State", _safe_text(diagnosis["state"], keep_newlines=False))
+    table.add_row("Availability", _safe_text(availability_label({"advancedStatus": payload.get("advancedStatus")}), keep_newlines=False))
+    table.add_row("Reason", _safe_text(diagnosis["reason"], keep_newlines=False))
+    table.add_row("Source", _safe_text(diagnosis["source"], keep_newlines=False))
     table.add_row(
         "Controller",
-        "UNKNOWN" if payload.get("controllerState") is None else str(payload["controllerState"]),
+        _safe_text("UNKNOWN" if payload.get("controllerState") is None else payload["controllerState"], keep_newlines=False),
     )
     console.print(table)
 
@@ -259,9 +267,9 @@ def render_check(payload, *, console=None):
     table = Table(box=None, show_header=False, padding=(0, 1))
     table.add_column("Field", style="bold")
     table.add_column("Value")
-    table.add_row("ID", str(payload.get("uuid")))
-    table.add_row("Name", Text(str(payload.get("name") or "null")))
-    table.add_row("Availability", availability)
+    table.add_row("ID", _safe_text(payload.get("uuid"), keep_newlines=False))
+    table.add_row("Name", _safe_text(payload.get("name") or "null", keep_newlines=False))
+    table.add_row("Availability", _safe_text(availability, keep_newlines=False))
     console.print(table)
 
 
@@ -274,7 +282,7 @@ def render_list(links, detail=False, *, filtered=False, console=None):
         for link in links:
             panel = Panel(
                 _raw_detail_text(link),
-                title=Text(str(link['name'])),
+                title=_safe_text(link['name'], keep_newlines=False),
                 border_style="dim white",
                 expand=False
             )
@@ -295,14 +303,14 @@ def render_list(links, detail=False, *, filtered=False, console=None):
             size_fmt = f"{_raw_size(link.get('bytesLoaded'))}/{_raw_size(link.get('bytesTotal'))}"
 
             table.add_row(
-                f"{link['uuid']}",
-                str(diagnosis["state"]),
-                availability_label(link),
+                _safe_text(link['uuid'], keep_newlines=False),
+                _safe_text(diagnosis["state"], keep_newlines=False),
+                _safe_text(availability_label(link), keep_newlines=False),
                 size_fmt,
-                _raw_value(link.get("host")),
+                _safe_text(_raw_value(link.get("host")), keep_newlines=False),
                 utils.human_timestamp(link.get("finishedDate")),
-                str(diagnosis["reason"]),
-                Text(str(link['name'])),
+                _safe_text(diagnosis["reason"], keep_newlines=False),
+                _safe_text(link['name'], keep_newlines=False),
             )
         console.print(table)
 
@@ -319,11 +327,12 @@ def render_packages(packages, *, filtered=False, console=None):
     for package in packages:
         states = ", ".join(f"{state}: {count}" for state, count in sorted(package["states"].items()))
         table.add_row(
-            str(package["uuid"]) if package["uuid"] is not None else "UNKNOWN",
-            Text(str(package["name"]) if package["name"] is not None else "Unknown package name"),
+            _safe_text(package["uuid"] if package["uuid"] is not None else "UNKNOWN", keep_newlines=False),
+            _safe_text(package["name"] if package["name"] is not None else "Unknown package name", keep_newlines=False),
             f"{package['matchedCount']}/{package['linkCount']}",
             f"{_raw_size(package['bytesLoaded'])}/{_raw_size(package['bytesTotal'])}",
-            states, Text(", ".join(package["hosts"]) or "UNKNOWN"),
+            _safe_text(states, keep_newlines=False),
+            _safe_text(", ".join(package["hosts"]) or "UNKNOWN", keep_newlines=False),
             utils.human_timestamp(package.get("finishedDate")),
         )
     console.print(table)
@@ -339,16 +348,20 @@ def render_grabber(links, detail=False, *, filtered=False, console=None):
         table.add_column(label)
     for link in links:
         enabled = link.get("enabled")
-        row = [Text(str(link.get("uuid", "UNKNOWN"))), Text(str(link.get("packageUUID", "UNKNOWN"))),
+        row = [_safe_text(link.get("uuid", "UNKNOWN"), keep_newlines=False),
+               _safe_text(link.get("packageUUID", "UNKNOWN"), keep_newlines=False),
                "YES" if enabled is True else "NO" if enabled is False else "UNKNOWN",
-               Text(str(link.get("availability") or "NOT REPORTED")),
-               Text(str(link.get("host") or "UNKNOWN")), Text(str(link.get("name") or ""))]
+               _safe_text(link.get("availability") or "NOT REPORTED", keep_newlines=False),
+               _safe_text(link.get("host") or "UNKNOWN", keep_newlines=False),
+               _safe_text(link.get("name") or "", keep_newlines=False)]
         table.add_row(*row)
     console.print(table)
     if detail:
         for link in links:
-            console.print(Panel(Text(json.dumps(link, ensure_ascii=False, indent=2, sort_keys=True)),
-                                title=Text(f"LinkGrabber link {link.get('uuid', 'UNKNOWN')}")))
+            console.print(Panel(
+                _safe_text(json.dumps(link, ensure_ascii=False, indent=2, sort_keys=True)),
+                title=_safe_text(f"LinkGrabber link {link.get('uuid', 'UNKNOWN')}", keep_newlines=False),
+            ))
     render_message("Use 'jd confirm ID' or 'jd confirm --package ID' to move specific Grabber entries, "
                    "or 'jd confirm --all' to move ALL pending packages regardless of listing filters. "
                    "Use 'jd start' to start or resume the controller; JD auto-start settings may also apply.", console=console)
@@ -359,7 +372,7 @@ def render_status(state, links, *, console=None):
     summary = summarize_transfers(active)
 
     console = Console() if console is None else console
-    console.print(f"[bold]State:[/bold]  {state}")
+    console.print(Text.assemble(("State:", "bold"), "  ", utils.sanitize_terminal_text(state, keep_newlines=False)))
     console.print(f"[bold]Speed:[/bold]  {utils.human_size(summary.speed)}/s")
     console.print(f"[bold]Active:[/bold] {len(active)}")
 
@@ -376,7 +389,7 @@ def render_status(state, links, *, console=None):
             size_str = f"{utils.human_size(progress.loaded)}/{utils.human_size(progress.total)}"
 
             table.add_row(
-                Text(str(l['name'])),
+                _safe_text(l['name'], keep_newlines=False),
                 utils.human_percent(progress.percent, precision=1),
                 size_str,
                 f"{utils.human_size(progress.speed)}/s",
@@ -399,4 +412,4 @@ def render_check_all(payload, *, console=None):
 def render_message(message, *, console=None):
     """Write literal command feedback to the selected presentation output."""
     console = Console() if console is None else console
-    console.print(Text(str(message)))
+    console.print(_safe_text(message))

@@ -12,7 +12,7 @@ from jdsh.errors import ConfigError, JDConnectionError, ServiceError, StatsError
 class ClientErrorTests(unittest.TestCase):
     def test_connection_uses_injected_settings(self):
         api = MagicMock()
-        client = JDClient(config.Settings('jd.local', 1234), api=api)
+        client = JDClient(config.Settings('jd.local', 1234, allow_insecure_remote=True), api=api)
         self.assertIs(client.connect(), api.get_device.return_value)
         api.direct_connect.assert_called_once_with('jd.local', 1234)
 

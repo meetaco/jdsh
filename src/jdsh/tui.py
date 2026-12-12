@@ -185,7 +185,10 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
     else:
         st_style, border_color = "bold yellow", "yellow"
 
-    state_text = Text.assemble("State: ", (display_state, st_style))
+    state_text = Text.assemble(
+        "State: ",
+        (utils.sanitize_terminal_text(display_state, keep_newlines=False), st_style),
+    )
     state_text.no_wrap = True
     state_text.overflow = "ellipsis"
     grid.add_row(
@@ -220,7 +223,7 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
     # Running links: compact mode keeps the name/progress usable at 80 columns.
     compact = width < 100
     def row_id(link):
-        value = str(link.get("uuid", "?"))
+        value = utils.sanitize_terminal_text(link.get("uuid", "?"), keep_newlines=False)
         return Text("..." + value[-7:] if compact and len(value) > 10 else value)
 
     t_running = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
@@ -245,7 +248,7 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
             )
             size_str = f"{utils.human_size(progress.loaded)}/{utils.human_size(progress.total)}"
 
-            row = [row_id(link), Text(' '.join(str(link['name']).splitlines())),
+            row = [row_id(link), Text(' '.join(utils.sanitize_terminal_text(link['name']).splitlines())),
                    bar, utils.human_percent(progress.percent)]
             if not compact:
                 row.append(size_str)
@@ -273,8 +276,8 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
             status = link.get('status')
             t_enabled.add_row(
                 row_id(link),
-                Text(' '.join(str(link['name']).splitlines())),
-                Text("null" if status is None else " ".join(str(status).splitlines())),
+                Text(' '.join(utils.sanitize_terminal_text(link['name']).splitlines())),
+                Text("null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())),
                 utils.human_size(link.get('bytesTotal')),
                 style="bold reverse" if navigation.pane == 1 and index == navigation.indices[1] else None,
             )
