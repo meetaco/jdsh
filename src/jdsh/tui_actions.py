@@ -14,9 +14,12 @@ def describe_action(key: Optional[str], link: Optional[dict]) -> Optional[Tuple[
     if key not in TUI_ACTION_KEYS or not isinstance(link, dict):
         return None
     if key == "e":
-        if link.get("enabled") is False:
+        enabled = link.get("enabled")
+        if enabled is False:
             return "enable", "Enabling..."
-        return "disable", "Disabling..."
+        if enabled is True:
+            return "disable", "Disabling..."
+        return None
     if key == "r":
         return "resume", "Resuming..."
     if key == "f":

@@ -103,6 +103,7 @@ class DashboardController:
 
     def clear_operation_error(self):
         self.operation_error = None
+        self.operation_error_expires = 0.0
 
     def toggle(self):
         """Ignore control while polling is unavailable, including direct callers."""
