@@ -97,20 +97,27 @@ class DashboardController:
         # A failed poll takes precedence; the operation error can reappear on recovery.
         return self.snapshot.error or self.operation_error
 
+    def set_operation_error(self, message):
+        self.operation_error = message
+        self.operation_error_expires = self.clock() + OPERATION_ERROR_SECONDS
+
+    def clear_operation_error(self):
+        self.operation_error = None
+
     def toggle(self):
         """Ignore control while polling is unavailable, including direct callers."""
         if not self.can_toggle:
             return
         try:
             self.client.toggle_state(self.snapshot.state)
-            self.operation_error = None
+            self.clear_operation_error()
         except ServiceError as e:
             logging.getLogger(__name__).debug("Download control failed", exc_info=True)
-            self.operation_error = f"ERROR: {e}"
-            self.operation_error_expires = self.clock() + OPERATION_ERROR_SECONDS
+            self.set_operation_error(f"ERROR: {e}")
 
 
-def run_loop(client, *, get_key, render, clock, sleep, handle_key=None, on_idle=None, handle_view_key=None):
+def run_loop(client, *, get_key, render, clock, sleep, handle_key=None, on_idle=None,
+             handle_view_key=None, handle_action_key=None):
     """Run until interrupted, using injected input, rendering and monotonic time."""
     controller = DashboardController(client, clock)
     render(Snapshot("CONNECTING...", [], []), "LOADING...")
@@ -130,6 +137,10 @@ def run_loop(client, *, get_key, render, clock, sleep, handle_key=None, on_idle=
             if key == "s" and controller.can_toggle:
                 render(controller.snapshot, controller.toggle_feedback)
                 controller.toggle()
+                if controller.operation_error:
+                    render(controller.snapshot, controller.operation_error)
+                break
+            if handle_action_key is not None and handle_action_key(key, controller.snapshot, controller):
                 if controller.operation_error:
                     render(controller.snapshot, controller.operation_error)
                 break
