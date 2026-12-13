@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import arguments, config, rendering, services, tui, url_inputs, utils
+from . import arguments, config, doctor, rendering, services, stats, tui, url_inputs, url_redaction, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -15,6 +15,20 @@ def print_help(*, console=None):
 
 def cmd_status(device, args, *, console=None):
     state, links = services.download_status(device)
+    if getattr(args, "as_json", False):
+        active, enabled_unfinished = stats.partition_links(links)
+        summary = stats.summarize_transfers(active)
+        rendering.render_json({
+            "state": state,
+            "activeCount": len(active),
+            "queuedEnabledUnfinishedCount": len(enabled_unfinished),
+            "speed": summary.speed,
+            "bytesLoaded": summary.loaded,
+            "bytesTotal": summary.total,
+            "bytesRemaining": summary.remaining,
+            "active": [url_redaction.redact_link_record(link) for link in active],
+        })
+        return
     rendering.render_status(state, links, console=console)
 
 
@@ -76,11 +90,18 @@ def cmd_list(device, args, *, console=None):
         "reverse": getattr(args, "reverse", False),
     }
     filtered = options["search"] is not None or bool(options["states"] or options["hosts"])
+    as_json = getattr(args, "as_json", False)
     if getattr(args, "packages", False):
         packages = services.list_download_packages(device, **options)
+        if as_json:
+            rendering.render_json(packages)
+            return
         rendering.render_packages(packages, filtered=filtered, console=console)
     else:
         links = services.list_downloads(device, detail=detail, **options)
+        if as_json:
+            rendering.render_json(links)
+            return
         rendering.render_list(links, detail=detail, filtered=filtered, console=console)
 
 
@@ -201,6 +222,16 @@ def cmd_version(device, args, *, console=None):
     rendering.render_message(f"JD Core: {revision}", console=console)
 
 
+def cmd_doctor(args, *, console=None):
+    report = doctor.run_doctor(client_factory=JDClient)
+    if getattr(args, "as_json", False):
+        rendering.render_json(report)
+    else:
+        rendering.render_doctor(report, console=console)
+    if not report["ok"]:
+        raise SystemExit(1)
+
+
 def _parse_args(argv):
     """Compatibility entry point; argument parsing lives in arguments."""
     return arguments.parse_args(argv)
@@ -223,6 +254,9 @@ def _main(argv, console=None):
     args = _parse_args(argv) if argv else None
     if args is not None and args.command in ["help", None]:
         print_help(console=console)
+        return
+    if args is not None and args.command == "doctor":
+        cmd_doctor(args, console=console)
         return
 
     settings = config.load_settings()

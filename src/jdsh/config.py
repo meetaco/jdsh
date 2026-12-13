@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 from .errors import ConfigError
 
@@ -64,11 +64,11 @@ class Settings:
             raise ConfigError("ALLOW_INSECURE_REMOTE must be a boolean")
 
 
-def load_settings(path: Optional[Path] = None) -> Settings:
-    """Prefer jdsh.conf; use the documented jdsh.config alias if it is absent.
+def load_settings_with_source(path: Optional[Path] = None) -> Tuple[Settings, Optional[Path]]:
+    """Load settings and return ``(settings, loaded_path)`` using one resolution path.
 
-    Missing default files use defaults. An explicitly requested missing file,
-    unreadable file or invalid preferred file is an error, without fallback.
+    Missing default files return ``(Settings(), None)``. An explicitly requested
+    missing file, unreadable file or invalid preferred file raises ``ConfigError``.
     """
     if path is None:
         directory = Path.home() / ".config" / "jdsh"
@@ -89,14 +89,26 @@ def load_settings(path: Optional[Path] = None) -> Settings:
         try:
             if not parser.has_section("settings"):
                 raise ConfigError("Missing [settings] section")
-            return Settings(
-                host=parser.get("settings", "host", fallback="127.0.0.1").strip(),
-                port=parser.getint("settings", "port", fallback=3128),
-                refresh_rate=parser.getfloat("settings", "refresh_rate", fallback=1.0),
-                allow_insecure_remote=parser.getboolean(
-                    "settings", "allow_insecure_remote", fallback=False
+            return (
+                Settings(
+                    host=parser.get("settings", "host", fallback="127.0.0.1").strip(),
+                    port=parser.getint("settings", "port", fallback=3128),
+                    refresh_rate=parser.getfloat("settings", "refresh_rate", fallback=1.0),
+                    allow_insecure_remote=parser.getboolean(
+                        "settings", "allow_insecure_remote", fallback=False
+                    ),
                 ),
+                candidate,
             )
         except (ValueError, configparser.Error, ConfigError) as e:
             raise ConfigError(f"Invalid settings in {candidate}: {e}") from e
-    return Settings()
+    return Settings(), None
+
+
+def load_settings(path: Optional[Path] = None) -> Settings:
+    """Prefer jdsh.conf; use the documented jdsh.config alias if it is absent.
+
+    Missing default files use defaults. An explicitly requested missing file,
+    unreadable file or invalid preferred file is an error, without fallback.
+    """
+    return load_settings_with_source(path)[0]
