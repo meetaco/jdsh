@@ -24,7 +24,7 @@ from .download_selection import download_id, select_downloads
 from .download_values import priority_value, rename_value, directory_value
 from .grabber_view import filter_grabber_links
 from .queue_view import filter_links, normalize_search, sort_rows, summarize_packages
-from .utils import redact_link_record, redact_url_values
+from .url_redaction import redact_link_record, redact_url_values
 
 CHECK_TIMEOUT_SECONDS = 30.0
 CHECK_POLL_INTERVAL_SECONDS = 0.1

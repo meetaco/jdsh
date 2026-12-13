@@ -2,7 +2,7 @@ import io
 import unittest
 from unittest.mock import MagicMock, patch
 
-from jdsh import arguments, services, url_inputs, utils
+from jdsh import arguments, services, url_inputs, url_redaction, utils
 
 
 class UrlRedactionTests(unittest.TestCase):
@@ -110,6 +110,15 @@ class UrlRedactionTests(unittest.TestCase):
                     links,
                     expected_urls + ["https://example.com/one.zip", "https://example.com/two.zip"],
                 )
+
+    def test_utils_reexports_url_redaction_public_helpers(self):
+        self.assertIs(utils.redact_url_credentials, url_redaction.redact_url_credentials)
+        self.assertIs(utils.redact_url_values, url_redaction.redact_url_values)
+        self.assertIs(utils.redact_link_record, url_redaction.redact_link_record)
+        self.assertEqual(
+            url_redaction.redact_url_credentials("https://alice:pw@example.com/file.zip"),
+            "https://***:***@example.com/file.zip",
+        )
 
 
 if __name__ == "__main__":
