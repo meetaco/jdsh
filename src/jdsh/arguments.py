@@ -3,6 +3,7 @@
 import argparse
 from typing import Sequence
 
+from .accounts import account_id
 from .grabber_view import AVAILABILITIES
 from .queue_options import LINK_STATES, SORT_KEYS
 from .download_selection import SELECTION_OPTION_COMMANDS, download_id
@@ -28,6 +29,13 @@ def _value_type(validate):
 def _download_id(value):
     try:
         return download_id(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def _account_id(value):
+    try:
+        return account_id(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from error
 
@@ -94,7 +102,22 @@ def _build_parser_with_commands():
     p_confirm.add_argument("--all", action="store_true", dest="all_links", help="Explicitly select all pending packages; cannot be combined with IDs")
     command("start", 'Start or resume the download controller.')
     command("stop", 'Stop the download controller.')
+    p_pause = command("pause", 'Pause or unpause the download controller (default: on).')
+    p_pause.add_argument(
+        "state",
+        nargs="?",
+        choices=("on", "off"),
+        default="on",
+        type=str.lower,
+        help="Whether to pause ('on', default) or unpause ('off') downloads",
+    )
     command("clear", 'Remove finished links from the queue; downloaded files are kept.')
+    p_accounts = command("accounts", 'List or manage JDownloader hoster accounts without printing credentials.', allow_abbrev=False)
+    account_ops = p_accounts.add_mutually_exclusive_group()
+    account_ops.add_argument("--refresh", nargs="+", action="extend", type=_account_id, metavar="ID", help="Refresh status for the given account IDs")
+    account_ops.add_argument("--enable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Enable the given account IDs")
+    account_ops.add_argument("--disable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Disable the given account IDs")
+    p_accounts.add_argument("--json", action="store_true", dest="as_json", help="Print account list as JSON (credentials omitted)")
     command("version", 'Show JDSH and JDownloader core versions.')
     p_doctor = command("doctor", 'Diagnose local JDSH configuration and JDownloader connectivity.')
     p_doctor.add_argument("--json", action="store_true", dest="as_json", help="Print diagnostic report as JSON")
@@ -245,6 +268,8 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
             parser.error("--packages and --detail cannot be combined; use jd ls -d for raw link details")
     if args.command == "add" and not args.urls and not args.clipboard and args.file is None:
         parser.error("jd add requires at least one URL, --clipboard, or --file")
+    if args.command == "accounts" and args.as_json and (args.refresh or args.enable or args.disable):
+        commands["accounts"].error("--json cannot be combined with --refresh, --enable, or --disable")
     if args.command == "check":
         if args.id is None and not args.all_links:
             parser.error("jd check requires <id> or --all")

@@ -108,7 +108,9 @@ def print_help(*, console=None):
     add_cmd("directory", "<path> --package <id>", "Change package download destination")
     add_cmd("start", "", "Start/Resume downloads")
     add_cmd("stop", "", "Stop downloads")
+    add_cmd("pause", "[on|off]", "Pause or unpause downloads (default: on)")
     add_cmd("clear", "", "Remove finished items from list")
+    add_cmd("accounts", "[--json] | --refresh/--enable/--disable <id>...", "Inspect or manage hoster accounts")
     add_cmd("replace", "<uuid> <url>", "Replace a dead link URL")
 
     add_section("Utils")
@@ -416,6 +418,45 @@ def render_check_all(payload, *, console=None):
         )
     else:
         render_message("No download links to check.", console=console)
+
+
+def render_accounts(accounts, *, console=None):
+    console = Console() if console is None else console
+    if not accounts:
+        render_message("No hoster accounts configured.", console=console)
+        return
+    table = Table(box=box.SIMPLE_HEAD)
+    table.add_column("ID", style="dim", no_wrap=True)
+    table.add_column("Hoster")
+    table.add_column("Enabled")
+    table.add_column("Valid")
+    table.add_column("Traffic Left", justify="right")
+    table.add_column("Valid Until", no_wrap=True)
+    table.add_column("Error")
+    for account in accounts:
+        enabled = account.get("enabled")
+        valid = account.get("valid")
+        traffic_left = account.get("trafficLeft")
+        if traffic_left == -1:
+            traffic_str = "Unlimited"
+        elif isinstance(traffic_left, (int, float)) and not isinstance(traffic_left, bool) and traffic_left >= 0:
+            traffic_str = utils.human_size(traffic_left)
+        else:
+            traffic_str = "-"
+        valid_until = account.get("validUntil")
+        valid_until_str = "-" if valid_until in (None, -1, 0) else utils.human_timestamp(valid_until)
+        error_text = account.get("errorString") or account.get("errorType") or account.get("error") or "-"
+        account_uuid = account.get("uuid")
+        table.add_row(
+            _safe_text("UNKNOWN" if account_uuid is None else account_uuid, keep_newlines=False),
+            _safe_text(account.get("hostname") or "UNKNOWN", keep_newlines=False),
+            "YES" if enabled is True else "NO" if enabled is False else "UNKNOWN",
+            "YES" if valid is True else "NO" if valid is False else "UNKNOWN",
+            traffic_str,
+            valid_until_str,
+            _safe_text(error_text, keep_newlines=False),
+        )
+    console.print(table)
 
 
 def render_doctor(report, *, console=None):

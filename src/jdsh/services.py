@@ -207,6 +207,13 @@ def stop_downloads(device) -> None:
     device.downloadcontroller.stop_downloads()
 
 
+def pause_downloads(device, paused: bool = True) -> None:
+    result = device.downloadcontroller.pause_downloads(bool(paused))
+    if result is False:
+        action = "pause" if paused else "unpause"
+        raise ServiceError(f"JDownloader did not accept the {action} request")
+
+
 def clear_finished_downloads(device) -> None:
     device.downloads.cleanup("DELETE_FINISHED", "REMOVE_LINKS_ONLY", "ALL", [], [])
 
