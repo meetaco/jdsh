@@ -18,33 +18,64 @@ ACCOUNT_LIST_QUERY = MappingProxyType({
     "enabled": True,
     "valid": True,
     "error": True,
-    "UUIDList": [],
+    "UUIDList": (),
 })
 
-_CREDENTIAL_FIELDS = frozenset({"password", "pass", "username", "userName"})
+# Project only known non-credential fields into table and JSON output so
+# unexpected or nested server fields (tokens, cookies, passwords, logins)
+# can never leak through `jd accounts --json`.
+_SAFE_ACCOUNT_FIELDS = (
+    "uuid",
+    "hostname",
+    "enabled",
+    "valid",
+    "trafficLeft",
+    "trafficMax",
+    "validUntil",
+    "errorType",
+    "errorString",
+    "error",
+    "status",
+    "createTime",
+    "tmpDisabledTimeout",
+)
 
 
-def _strip_account_credentials(account: Any) -> Any:
-    if not isinstance(account, dict):
-        return account
+def account_id(value: Any) -> int:
+    """Validate one JDownloader accountsV2 numeric account ID (Java long)."""
+    try:
+        return download_id(value)
+    except ValueError as error:
+        raise ValueError(f"Invalid account ID {value!r}: expected a numeric JDownloader account ID") from error
+
+
+def _build_account_list_query() -> Dict[str, Any]:
+    query = dict(ACCOUNT_LIST_QUERY)
+    query["UUIDList"] = []
+    return query
+
+
+def _project_safe_account(account: Dict[str, Any]) -> Dict[str, Any]:
     return {
-        key: value
-        for key, value in account.items()
-        if str(key) not in _CREDENTIAL_FIELDS and str(key).lower() not in ("password", "pass", "username")
+        key: account[key]
+        for key in _SAFE_ACCOUNT_FIELDS
+        if key in account and not isinstance(account[key], (dict, list))
     }
 
 
 def list_accounts(device) -> List[Dict[str, Any]]:
-    accounts = device.accounts.list_accounts([dict(ACCOUNT_LIST_QUERY)])
+    accounts = device.accounts.list_accounts([_build_account_list_query()])
     if not isinstance(accounts, list):
         raise ServiceError("JDownloader returned an invalid account list")
-    return [_strip_account_credentials(account) for account in accounts]
+    if any(not isinstance(account, dict) for account in accounts):
+        raise ServiceError("JDownloader returned an invalid account entry")
+    return [_project_safe_account(account) for account in accounts]
 
 
 def apply_account_action(device, action: str, account_ids: Iterable[Any]) -> List[int]:
     if action not in ("refresh", "enable", "disable"):
         raise ValueError(f"Unsupported account action: {action}")
-    ids = list(dict.fromkeys(download_id(value) for value in account_ids))
+    ids = list(dict.fromkeys(account_id(value) for value in account_ids))
     if not ids:
         raise ValueError(f"accounts --{action} requires at least one account ID")
 

@@ -3,6 +3,7 @@
 import argparse
 from typing import Sequence
 
+from .accounts import account_id
 from .grabber_view import AVAILABILITIES
 from .queue_options import LINK_STATES, SORT_KEYS
 from .download_selection import SELECTION_OPTION_COMMANDS, download_id
@@ -28,6 +29,13 @@ def _value_type(validate):
 def _download_id(value):
     try:
         return download_id(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def _account_id(value):
+    try:
+        return account_id(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from error
 
@@ -104,9 +112,9 @@ def _build_parser_with_commands():
     command("clear", 'Remove finished links from the queue; downloaded files are kept.')
     p_accounts = command("accounts", 'List or manage JDownloader hoster accounts without printing credentials.', allow_abbrev=False)
     account_ops = p_accounts.add_mutually_exclusive_group()
-    account_ops.add_argument("--refresh", nargs="+", type=_download_id, metavar="ID", help="Refresh status for the given account IDs")
-    account_ops.add_argument("--enable", nargs="+", type=_download_id, metavar="ID", help="Enable the given account IDs")
-    account_ops.add_argument("--disable", nargs="+", type=_download_id, metavar="ID", help="Disable the given account IDs")
+    account_ops.add_argument("--refresh", nargs="+", action="extend", type=_account_id, metavar="ID", help="Refresh status for the given account IDs")
+    account_ops.add_argument("--enable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Enable the given account IDs")
+    account_ops.add_argument("--disable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Disable the given account IDs")
     p_accounts.add_argument("--json", action="store_true", dest="as_json", help="Print account list as JSON (credentials omitted)")
     command("version", 'Show JDSH and JDownloader core versions.')
     command("help", 'Show the command overview.')

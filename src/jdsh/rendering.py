@@ -438,15 +438,16 @@ def render_accounts(accounts, *, console=None):
         traffic_left = account.get("trafficLeft")
         if traffic_left == -1:
             traffic_str = "Unlimited"
-        elif traffic_left is None:
-            traffic_str = "-"
-        else:
+        elif isinstance(traffic_left, (int, float)) and not isinstance(traffic_left, bool) and traffic_left >= 0:
             traffic_str = utils.human_size(traffic_left)
+        else:
+            traffic_str = "-"
         valid_until = account.get("validUntil")
         valid_until_str = "-" if valid_until in (None, -1, 0) else utils.human_timestamp(valid_until)
-        error_text = account.get("errorString") or account.get("errorType") or "-"
+        error_text = account.get("errorString") or account.get("errorType") or account.get("error") or "-"
+        account_uuid = account.get("uuid")
         table.add_row(
-            _safe_text(account.get("uuid", "UNKNOWN"), keep_newlines=False),
+            _safe_text("UNKNOWN" if account_uuid is None else account_uuid, keep_newlines=False),
             _safe_text(account.get("hostname") or "UNKNOWN", keep_newlines=False),
             "YES" if enabled is True else "NO" if enabled is False else "UNKNOWN",
             "YES" if valid is True else "NO" if valid is False else "UNKNOWN",
