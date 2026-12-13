@@ -83,6 +83,11 @@ class Navigation:
         start = self.offsets[pane]
         return self.rows[pane][start:start + self.capacity[pane]]
 
+    @property
+    def selected_row(self):
+        rows = self.rows[self.pane]
+        return rows[self.indices[self.pane]] if rows else None
+
 
 class KeyDecoder:
     """Decode fragmented ANSI keys with a bounded lifetime for incomplete input."""

@@ -29,6 +29,7 @@ from rich import box
 from . import tui_runtime, utils
 from .errors import ServiceError
 from .stats import summarize_transfers, transfer_progress
+from .tui_actions import describe_action, execute_link_action
 from .tui_details import Details
 from .tui_navigation import KeyDecoder, Navigation, WINDOWS_KEYS
 from .tui_search import Search
@@ -292,7 +293,7 @@ def _build_footer(navigation, width, search):
     query_label = "" if search is None or search.query is None else " | /" + search.query
     footer_text = Text(
         f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{query_label}\n"
-        "j/k | Tab Pane | PgUp/Dn | Home/End | / Search | d Details | s Start/Stop | ^C",
+        "j/k | Tab | PgUp/Dn | Home/End | / Search | d Details | e/r/f/c | s Start/Stop | ^C",
         no_wrap=True, overflow="ellipsis",
     )
     return Align.center(search.prompt(width) if search is not None and search.editing else footer_text)
@@ -404,12 +405,32 @@ def run(client, *, console=None, keyboard=None, clock=None, sleep=None):
                     details.controller_requested = True
                 return False
 
+            def handle_action_key(key, snapshot, controller):
+                if details.is_open or search.editing or not snapshot.is_available:
+                    return False
+                selected = navigation.selected_row
+                target_id = navigation.selected_id
+                if selected is None or target_id is None:
+                    return False
+                action = describe_action(key, selected)
+                if action is None:
+                    return False
+                action_name, feedback = action
+                render(snapshot, feedback, refresh=True)
+                try:
+                    execute_link_action(client.device, action_name, target_id)
+                    controller.clear_operation_error()
+                except ServiceError as error:
+                    controller.set_operation_error(f"ERROR: {error}")
+                return True
+
             def handle_navigation(key):
                 # Detail mode never forwards keys to the hidden queue, including
                 # future navigation shortcuts. Unhandled keys retain normal sleep.
                 return not details.is_open and not search.editing and navigation.handle_key(key)
 
             run_loop(client, get_key=kbd.get_key, render=render, clock=clock, sleep=sleep,
-                     handle_key=handle_navigation, on_idle=on_idle_refresh, handle_view_key=handle_view_key)
+                     handle_key=handle_navigation, on_idle=on_idle_refresh,
+                     handle_view_key=handle_view_key, handle_action_key=handle_action_key)
     except KeyboardInterrupt:
         pass

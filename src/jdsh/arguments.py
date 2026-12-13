@@ -54,7 +54,8 @@ def _build_parser_with_commands():
             commands[alias] = target
         return target
 
-    command("status", "Show a static snapshot of the download queue.")
+    p_status = command("status", "Show a static snapshot of the download queue.")
+    p_status.add_argument("--json", action="store_true", dest="as_json", help="Print status snapshot as JSON")
 
     p_ls = command("list", 'List downloads with availability and reason.', aliases=["ls"])
     p_ls.add_argument("-d", "--detail", action="store_true", help="Show detailed link information")
@@ -64,6 +65,7 @@ def _build_parser_with_commands():
     p_ls.add_argument("--sort", choices=SORT_KEYS, help="Sort ascending; unknown values stay last")
     p_ls.add_argument("--reverse", action="store_true", help="Sort descending (requires --sort)")
     p_ls.add_argument("--packages", action="store_true", help="Summarize matched links by package, including matched/total link counts")
+    p_ls.add_argument("--json", action="store_true", dest="as_json", help="Print listed links or package summaries as JSON")
 
     p_show = command("show", 'Show raw link, package, URL, and diagnosis details.')
     p_show.add_argument("id", type=int, help="Download link ID shown by jd ls")
@@ -117,6 +119,8 @@ def _build_parser_with_commands():
     account_ops.add_argument("--disable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Disable the given account IDs")
     p_accounts.add_argument("--json", action="store_true", dest="as_json", help="Print account list as JSON (credentials omitted)")
     command("version", 'Show JDSH and JDownloader core versions.')
+    p_doctor = command("doctor", 'Diagnose local JDSH configuration and JDownloader connectivity.')
+    p_doctor.add_argument("--json", action="store_true", dest="as_json", help="Print diagnostic report as JSON")
     command("help", 'Show the command overview.')
 
     p_add = command("add", 'Add URLs to LinkGrabber from arguments, a UTF-8 file, or the macOS clipboard. Inspect jd grabber, then use jd confirm ID, jd confirm --package ID, or jd confirm --all. Use jd start to start or resume the controller.')
