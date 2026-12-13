@@ -22,13 +22,18 @@ def available_status(link):
     return status if isinstance(status, dict) else None
 
 
-def availability_label(link):
-    status = available_status(link) or {}
+def format_availability_status(status):
+    if not isinstance(status, dict):
+        return "UNKNOWN"
     status_id = status.get("id")
     label = status.get("label")
     if status_id and label and str(status_id) != str(label):
         return f"{status_id} ({label})"
     return str(status_id or label or "UNKNOWN")
+
+
+def availability_label(link):
+    return format_availability_status(available_status(link))
 
 
 def _reason_text(value):

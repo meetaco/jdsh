@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 from contextlib import contextmanager
@@ -23,7 +22,7 @@ def cmd_show(device, args, *, console=None):
     payload = services.show_download(device, args.id)
 
     if args.as_json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+        rendering.render_json(payload)
         return
 
     rendering.render_show(payload, args.id, console=console)
@@ -34,7 +33,7 @@ def cmd_check(device, args, *, console=None):
         payload = services.check_all_downloads(device)
 
         if args.as_json:
-            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            rendering.render_json(payload)
         else:
             rendering.render_check_all(payload, console=console)
         return
@@ -44,13 +43,13 @@ def cmd_check(device, args, *, console=None):
     except services.CheckActionError as error:
         payload = error.result
         if args.as_json:
-            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            rendering.render_json(payload)
         else:
             rendering.render_check(payload, console=console)
         raise
 
     if args.as_json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+        rendering.render_json(payload)
         return
 
     rendering.render_check(payload, console=console)
@@ -60,7 +59,7 @@ def cmd_why(device, args, *, console=None):
     payload = services.explain_download(device, args.id)
 
     if args.as_json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+        rendering.render_json(payload)
         return
 
     rendering.render_why(payload, console=console)
@@ -94,7 +93,7 @@ def cmd_grabber(device, args, *, console=None):
                "job_ids": getattr(args, "job", None) or ()}
     links = services.list_grabber_links(device, **options)
     if getattr(args, "as_json", False):
-        print(json.dumps(links, ensure_ascii=False, indent=2, sort_keys=True))
+        rendering.render_json(links)
         return
     filtered = options["search"] is not None or any(bool(options[key]) for key in ("hosts", "availability", "package_ids", "job_ids"))
     rendering.render_grabber(links, detail=detail, filtered=filtered, console=console)
