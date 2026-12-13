@@ -2,6 +2,7 @@ from types import MappingProxyType
 
 from myjdapi import Myjdapi
 from . import config
+from .diagnostics import is_controller_active
 from .stats import partition_links
 from .errors import JDConnectionError, ServiceError, StatsError
 
@@ -178,7 +179,7 @@ class JDClient:
             raise StatsError(f"Failed to fetch download status: {e}") from e
 
     def toggle_state(self, current_state):
-        action = "stop" if current_state in ["RUNNING", "DOWNLOADING"] else "start"
+        action = "stop" if is_controller_active(current_state) else "start"
         try:
             if action == "stop":
                 self.device.downloadcontroller.stop_downloads()
