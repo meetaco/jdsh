@@ -27,22 +27,22 @@ from rich.text import Text
 from rich import box
 
 from . import tui_runtime, utils
-from .tui_navigation import Navigation, KeyDecoder, WINDOWS_KEYS
-from .tui_details import Details
-from .tui_search import Search
 from .errors import ServiceError
-
-MIN_TERMINAL_ROWS = 18
-HEADER_FOOTER_ROWS = 6
-# Two panel borders, header, separator, and SIMPLE table trailing blank row.
-PANEL_CHROME_ROWS = 5
 from .stats import summarize_transfers, transfer_progress
+from .tui_details import Details
+from .tui_navigation import KeyDecoder, Navigation, WINDOWS_KEYS
+from .tui_search import Search
 # Readable compatibility aliases; patch loop constants in tui_runtime.
 from .tui_runtime import (
     MIN_REFRESH_SECONDS as MIN_REFRESH_SECONDS,
     OPERATION_ERROR_SECONDS as OPERATION_ERROR_SECONDS,
     run_loop,
 )
+
+MIN_TERMINAL_ROWS = 18
+HEADER_FOOTER_ROWS = 6
+# Two panel borders, header, separator, and SIMPLE table trailing blank row.
+PANEL_CHROME_ROWS = 5
 
 
 class KeyboardInput:
@@ -149,41 +149,37 @@ class RefreshHeader:
         yield from console.render(_header_panel(self.grid, self.border_color, health, style), options)
 
 
-def generate_layout(state, running_links, enabled_unfinished_links, override_status=None,
-                    *, navigation=None, height=25, width=100, refresh_status=None,
-                    refresh_snapshot=None, refresh_clock=None, details=None, search=None):
-    if height < MIN_TERMINAL_ROWS:
-        return Panel(Text("Terminal too short: use at least 18 rows. Ctrl+C quits."), border_style="red")
-    full_running, full_unfinished = running_links, enabled_unfinished_links
-    if search is not None:
-        running_links = search.filter(running_links)
-        enabled_unfinished_links = search.filter(enabled_unfinished_links)
-    # Render transient poll failures with empty panes without changing the saved selection.
-    navigation = Navigation() if navigation is None or state == "ERROR" else navigation
-    navigation.sync(running_links, enabled_unfinished_links)
-    body_height = max(0, height - HEADER_FOOTER_ROWS)
-    running_height = max(6, min(body_height - HEADER_FOOTER_ROWS, body_height * 2 // 3))
-    pane_heights = (running_height, max(6, body_height - running_height))
-    navigation.resize([max(1, value - PANEL_CHROME_ROWS) for value in pane_heights])
-    summary = summarize_transfers(full_running)
+def _state_styles(state, override_status):
+    if override_status:
+        return "bold yellow", "yellow"
+    if state in ("RUNNING", "DOWNLOADING"):
+        return "bold bright_green", "green"
+    if state in ("STOPPED", "STOPPED_STATE", "IDLE"):
+        return "bold red", "red"
+    return "bold yellow", "yellow"
 
-    # Header
+
+def _row_id(link, compact):
+    value = utils.sanitize_terminal_text(link.get("uuid", "?"), keep_newlines=False)
+    return Text("..." + value[-7:] if compact and len(value) > 10 else value)
+
+
+def _pane_title(base, shown_count, total_count, search):
+    if search is None or search.query is None:
+        return base
+    return f"{base} ({shown_count}/{total_count} matches)"
+
+
+def _build_header(state, full_running, full_unfinished, override_status,
+                  refresh_status, refresh_snapshot, refresh_clock):
+    summary = summarize_transfers(full_running)
     grid = Table.grid(expand=True)
     grid.add_column(ratio=1)
     grid.add_column(ratio=1)
     grid.add_column(ratio=1)
 
     display_state = " ".join(str(override_status or state).splitlines())
-    
-    # Colors
-    if override_status:
-        st_style, border_color = "bold yellow", "yellow"
-    elif state in ["RUNNING", "DOWNLOADING"]:
-        st_style, border_color = "bold bright_green", "green"
-    elif state in ["STOPPED", "STOPPED_STATE", "IDLE"]:
-        st_style, border_color = "bold red", "red"
-    else:
-        st_style, border_color = "bold yellow", "yellow"
+    st_style, border_color = _state_styles(state, override_status)
 
     state_text = Text.assemble(
         "State: ",
@@ -204,12 +200,124 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
             (str(len(full_unfinished)), "dim white"),
         ),
         f"[dim]Running done: [/dim] {utils.human_size(summary.loaded)}",
-        f"[dim]Running left: [/dim] [yellow]{utils.human_size(summary.remaining)}[/]"
+        f"[dim]Running left: [/dim] [yellow]{utils.human_size(summary.remaining)}[/]",
     )
 
-    header = _header_panel(grid, border_color, refresh_status) if refresh_snapshot is None else RefreshHeader(
+    if refresh_snapshot is None:
+        return _header_panel(grid, border_color, refresh_status)
+    return RefreshHeader(
         grid, border_color, refresh_snapshot,
         time.monotonic if refresh_clock is None else refresh_clock,
+    )
+
+
+def _build_running_panel(running_links, full_running, navigation, compact, search):
+    table = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
+    table.add_column("ID", width=10 if compact else None, no_wrap=True)
+    table.add_column("Name", ratio=3, no_wrap=True)
+    table.add_column("Progress", ratio=2, no_wrap=True)
+    table.add_column("%", width=5, justify="right", no_wrap=True)
+    if not compact:
+        table.add_column("Size (Done/Total)", width=20, justify="right", style="dim", no_wrap=True)
+    table.add_column("Speed", width=10 if compact else 12, justify="right", style="cyan", no_wrap=True)
+    if not compact:
+        table.add_column("ETA", width=10, justify="right", style="green", no_wrap=True)
+
+    if not running_links:
+        empty_row = (
+            ["", "[dim italic]No running links[/]", "", "", "-"]
+            if compact
+            else ["", "[dim italic]No running links[/]", "", "", "", "-", "-"]
+        )
+        table.add_row(*empty_row)
+    else:
+        for index, link in enumerate(navigation.visible(0), navigation.offsets[0]):
+            progress = transfer_progress(link)
+            bar = Text("-", justify="center") if progress.percent is None else ProgressBar(
+                total=100, completed=progress.percent, width=None, style="grey23",
+                complete_style="bold bright_cyan", finished_style="bold bright_green",
+            )
+            size_str = f"{utils.human_size(progress.loaded)}/{utils.human_size(progress.total)}"
+
+            row = [
+                _row_id(link, compact),
+                Text(" ".join(utils.sanitize_terminal_text(link["name"]).splitlines())),
+                bar,
+                utils.human_percent(progress.percent),
+            ]
+            if not compact:
+                row.append(size_str)
+            row.append(f"{utils.human_size(progress.speed)}/s")
+            if not compact:
+                row.append(utils.human_eta(progress.eta))
+            table.add_row(
+                *row,
+                style="bold reverse" if navigation.pane == 0 and index == navigation.indices[0] else None,
+            )
+
+    title = _pane_title("Running Links", len(running_links), len(full_running), search)
+    return Panel(table, title=title, border_style="cyan" if navigation.pane == 0 else "white", box=box.ROUNDED)
+
+
+def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search):
+    table = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
+    table.add_column("ID", width=10 if compact else None, no_wrap=True)
+    table.add_column("Name", ratio=1, no_wrap=True)
+    table.add_column("Status", ratio=1, style="yellow", no_wrap=True)
+    table.add_column("Total Size", width=14 if compact else 24, justify="right", style="dim", no_wrap=True)
+
+    if not enabled_unfinished_links:
+        table.add_row("", "[dim italic]No enabled unfinished links[/]", "-", "-")
+    else:
+        for index, link in enumerate(navigation.visible(1), navigation.offsets[1]):
+            status = link.get("status")
+            table.add_row(
+                _row_id(link, compact),
+                Text(" ".join(utils.sanitize_terminal_text(link["name"]).splitlines())),
+                Text("null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())),
+                utils.human_size(link.get("bytesTotal")),
+                style="bold reverse" if navigation.pane == 1 and index == navigation.indices[1] else None,
+            )
+
+    title = _pane_title("Enabled Unfinished Links", len(enabled_unfinished_links), len(full_unfinished), search)
+    return Panel(table, title=title, border_style="cyan" if navigation.pane == 1 else "dim white", box=box.ROUNDED)
+
+
+def _build_footer(navigation, width, search):
+    pane = navigation.pane
+    count = len(navigation.rows[pane])
+    first = navigation.offsets[pane] + 1 if count else 0
+    last = min(count, navigation.offsets[pane] + navigation.capacity[pane])
+    label = "Running" if pane == 0 else "Enabled unfinished"
+    query_label = "" if search is None or search.query is None else " | /" + search.query
+    footer_text = Text(
+        f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{query_label}\n"
+        "j/k | Tab Pane | PgUp/Dn | Home/End | / Search | d Details | s Start/Stop | ^C",
+        no_wrap=True, overflow="ellipsis",
+    )
+    return Align.center(search.prompt(width) if search is not None and search.editing else footer_text)
+
+
+def generate_layout(state, running_links, enabled_unfinished_links, override_status=None,
+                    *, navigation=None, height=25, width=100, refresh_status=None,
+                    refresh_snapshot=None, refresh_clock=None, details=None, search=None):
+    if height < MIN_TERMINAL_ROWS:
+        return Panel(Text("Terminal too short: use at least 18 rows. Ctrl+C quits."), border_style="red")
+    full_running, full_unfinished = running_links, enabled_unfinished_links
+    if search is not None:
+        running_links = search.filter(running_links)
+        enabled_unfinished_links = search.filter(enabled_unfinished_links)
+    # Render transient poll failures with empty panes without changing the saved selection.
+    navigation = Navigation() if navigation is None or state == "ERROR" else navigation
+    navigation.sync(running_links, enabled_unfinished_links)
+    body_height = max(0, height - HEADER_FOOTER_ROWS)
+    running_height = max(6, min(body_height - HEADER_FOOTER_ROWS, body_height * 2 // 3))
+    pane_heights = (running_height, max(6, body_height - running_height))
+    navigation.resize([max(1, value - PANEL_CHROME_ROWS) for value in pane_heights])
+
+    header = _build_header(
+        state, full_running, full_unfinished, override_status,
+        refresh_status, refresh_snapshot, refresh_clock,
     )
 
     if details is not None and details.is_open:
@@ -220,90 +328,18 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
                      Layout(Align.center(details.footer()), size=2))
         return layout
 
-    # Running links: compact mode keeps the name/progress usable at 80 columns.
+    # Compact mode keeps the name/progress usable at 80 columns.
     compact = width < 100
-    def row_id(link):
-        value = utils.sanitize_terminal_text(link.get("uuid", "?"), keep_newlines=False)
-        return Text("..." + value[-7:] if compact and len(value) > 10 else value)
+    panel_running = _build_running_panel(running_links, full_running, navigation, compact, search)
+    panel_enabled = _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search)
+    footer = _build_footer(navigation, width, search)
 
-    t_running = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
-    t_running.add_column("ID", width=10 if compact else None, no_wrap=True)
-    t_running.add_column("Name", ratio=3, no_wrap=True)
-    t_running.add_column("Progress", ratio=2, no_wrap=True)
-    t_running.add_column("%", width=5, justify="right", no_wrap=True)
-    if not compact:
-        t_running.add_column("Size (Done/Total)", width=20, justify="right", style="dim", no_wrap=True)
-    t_running.add_column("Speed", width=10 if compact else 12, justify="right", style="cyan", no_wrap=True)
-    if not compact:
-        t_running.add_column("ETA", width=10, justify="right", style="green", no_wrap=True)
-
-    if not running_links:
-        t_running.add_row(*(["", "[dim italic]No running links[/]", "", "", "-"] if compact else ["", "[dim italic]No running links[/]", "", "", "", "-", "-"]))
-    else:
-        for index, link in enumerate(navigation.visible(0), navigation.offsets[0]):
-            progress = transfer_progress(link)
-            bar = Text("-", justify="center") if progress.percent is None else ProgressBar(
-                total=100, completed=progress.percent, width=None, style="grey23",
-                complete_style="bold bright_cyan", finished_style="bold bright_green",
-            )
-            size_str = f"{utils.human_size(progress.loaded)}/{utils.human_size(progress.total)}"
-
-            row = [row_id(link), Text(' '.join(utils.sanitize_terminal_text(link['name']).splitlines())),
-                   bar, utils.human_percent(progress.percent)]
-            if not compact:
-                row.append(size_str)
-            row.append(f"{utils.human_size(progress.speed)}/s")
-            if not compact:
-                row.append(utils.human_eta(progress.eta))
-            t_running.add_row(*row,
-                style="bold reverse" if navigation.pane == 0 and index == navigation.indices[0] else None)
-
-
-    running_title = "Running Links" if search is None or search.query is None else f"Running Links ({len(running_links)}/{len(full_running)} matches)"
-    panel_running = Panel(t_running, title=running_title, border_style="cyan" if navigation.pane == 0 else "white", box=box.ROUNDED)
-
-    # Enabled unfinished links
-    t_enabled = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
-    t_enabled.add_column("ID", width=10 if compact else None, no_wrap=True)
-    t_enabled.add_column("Name", ratio=1, no_wrap=True)
-    t_enabled.add_column("Status", ratio=1, style="yellow", no_wrap=True)
-    t_enabled.add_column("Total Size", width=14 if compact else 24, justify="right", style="dim", no_wrap=True)
-
-    if not enabled_unfinished_links:
-        t_enabled.add_row("", "[dim italic]No enabled unfinished links[/]", "-", "-")
-    else:
-        for index, link in enumerate(navigation.visible(1), navigation.offsets[1]):
-            status = link.get('status')
-            t_enabled.add_row(
-                row_id(link),
-                Text(' '.join(utils.sanitize_terminal_text(link['name']).splitlines())),
-                Text("null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())),
-                utils.human_size(link.get('bytesTotal')),
-                style="bold reverse" if navigation.pane == 1 and index == navigation.indices[1] else None,
-            )
-
-    waiting_title = "Enabled Unfinished Links" if search is None or search.query is None else f"Enabled Unfinished Links ({len(enabled_unfinished_links)}/{len(full_unfinished)} matches)"
-    panel_enabled = Panel(t_enabled, title=waiting_title, border_style="cyan" if navigation.pane == 1 else "dim white", box=box.ROUNDED)
-
-    # Footer
-    pane = navigation.pane
-    count = len(navigation.rows[pane])
-    first = navigation.offsets[pane] + 1 if count else 0
-    last = min(count, navigation.offsets[pane] + navigation.capacity[pane])
-    label = "Running" if pane == 0 else "Enabled unfinished"
-    query_label = '' if search is None or search.query is None else ' | /' + search.query
-    footer_text = Text(
-        f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{query_label}\n"
-        "j/k | Tab Pane | PgUp/Dn | Home/End | / Search | d Details | s Start/Stop | ^C",
-        no_wrap=True, overflow='ellipsis',
-    )
-    footer = Align.center(search.prompt(width) if search is not None and search.editing else footer_text)
     layout = Layout()
     layout.split(
         Layout(header, size=4),
         Layout(panel_running, size=pane_heights[0]),
         Layout(panel_enabled, size=pane_heights[1]),
-        Layout(footer, size=2)
+        Layout(footer, size=2),
     )
     return layout
 

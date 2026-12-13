@@ -81,3 +81,10 @@ class CommandHelpTests(unittest.TestCase):
                     cli.cmd_confirm(device, bad_args, console=Console(file=io.StringIO()))
                 device.linkgrabber.query_packages.assert_not_called()
                 device.linkgrabber.move_to_downloadlist.assert_not_called()
+
+    def test_top_level_help_documents_explicit_confirm_all_requirement(self):
+        output = io.StringIO()
+        cli.print_help(console=Console(file=output, width=160))
+        normalized = ' '.join(output.getvalue().split())
+        self.assertIn('or --all pending packages', normalized)
+        self.assertNotIn('no IDs means all pending packages', normalized)

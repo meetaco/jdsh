@@ -11,7 +11,7 @@ from rich.text import Text
 
 from . import config, utils
 from .stats import partition_links, summarize_transfers, transfer_progress
-from .diagnostics import availability_label, diagnose_link
+from .diagnostics import availability_label, diagnose_link, format_availability_status
 
 # Presentation order only; API request fields are defined in client.py.
 LINK_DETAIL_FIELDS = (
@@ -95,7 +95,7 @@ def print_help(*, console=None):
     add_cmd("check", "<id> [--force] | --all [--json]", "Refresh availability; --force resumes and forces an eligible link")
     add_cmd("grabber", "[-d] [--json] [filters]", "Inspect LinkGrabber; use jd grabber --help for name, host, package, and job filters")
     add_cmd("add", "[<url>...] [--clipboard] [-f <path>]", "Add links to LinkGrabber (file: one URL per line)")
-    add_cmd("confirm", "[<id>...] [--package <id>] | --all", "Move selected Grabber links/packages; no IDs means all pending packages")
+    add_cmd("confirm", "[<id>...] [--package <id>] | --all", "Move selected Grabber links/packages, or --all pending packages")
     add_cmd("remove (rm)", "[<id>...] [--package <id>]", "Remove selected links/packages from the queue")
 
     add_section("Controls")
@@ -142,8 +142,26 @@ def print_help(*, console=None):
     console.print()
 
 
+def _format_json(value):
+    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
+
+
+def render_json(payload):
+    print(_format_json(payload))
+
+
 def _safe_text(value, *, keep_newlines=True):
     return Text(utils.sanitize_terminal_text(value, keep_newlines=keep_newlines))
+
+
+def _render_key_value_table(rows, *, console=None):
+    console = Console() if console is None else console
+    table = Table(box=None, show_header=False, padding=(0, 1))
+    table.add_column("Field", style="bold")
+    table.add_column("Value")
+    for field, value in rows:
+        table.add_row(field, _safe_text(value, keep_newlines=False))
+    console.print(table)
 
 
 def _raw_value(value):
@@ -173,9 +191,7 @@ def _raw_detail_text(data, preferred_fields=LINK_DETAIL_FIELDS):
         detail.append(f"{utils.sanitize_terminal_text(field)}:", style="bold")
         if isinstance(value, (dict, list)):
             detail.append("\n")
-            detail.append(utils.sanitize_terminal_text(
-                json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
-            ))
+            detail.append(utils.sanitize_terminal_text(_format_json(value)))
         else:
             detail.append(" ")
             detail.append(_raw_value(value))
@@ -195,9 +211,7 @@ def _diagnosis_text(diagnosis):
     evidence = diagnosis.get("evidence")
     if evidence:
         text.append("\nevidence:\n", style="bold")
-        text.append(utils.sanitize_terminal_text(
-            json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True)
-        ))
+        text.append(utils.sanitize_terminal_text(_format_json(evidence)))
     return text
 
 
@@ -225,7 +239,7 @@ def render_show(payload, link_id, *, console=None):
     ))
 
     console.print(Panel(
-        _safe_text(json.dumps(payload["downloadUrls"], ensure_ascii=False, indent=2, sort_keys=True)),
+        _safe_text(_format_json(payload["downloadUrls"])),
         title="Download URLs",
         border_style="dim white",
         expand=False,
@@ -235,20 +249,18 @@ def render_show(payload, link_id, *, console=None):
 def render_why(payload, *, console=None):
     diagnosis = payload["diagnosis"]
     console = Console() if console is None else console
-    table = Table(box=None, show_header=False, padding=(0, 1))
-    table.add_column("Field", style="bold")
-    table.add_column("Value")
-    table.add_row("ID", _safe_text(payload["uuid"], keep_newlines=False))
-    table.add_row("Name", _safe_text(payload.get("name") or "null", keep_newlines=False))
-    table.add_row("State", _safe_text(diagnosis["state"], keep_newlines=False))
-    table.add_row("Availability", _safe_text(availability_label({"advancedStatus": payload.get("advancedStatus")}), keep_newlines=False))
-    table.add_row("Reason", _safe_text(diagnosis["reason"], keep_newlines=False))
-    table.add_row("Source", _safe_text(diagnosis["source"], keep_newlines=False))
-    table.add_row(
-        "Controller",
-        _safe_text("UNKNOWN" if payload.get("controllerState") is None else payload["controllerState"], keep_newlines=False),
+    _render_key_value_table(
+        (
+            ("ID", payload["uuid"]),
+            ("Name", payload.get("name") or "null"),
+            ("State", diagnosis["state"]),
+            ("Availability", availability_label({"advancedStatus": payload.get("advancedStatus")})),
+            ("Reason", diagnosis["reason"]),
+            ("Source", diagnosis["source"]),
+            ("Controller", "UNKNOWN" if payload.get("controllerState") is None else payload["controllerState"]),
+        ),
+        console=console,
     )
-    console.print(table)
 
     if diagnosis["source"] == "unknown":
         console.print(
@@ -258,19 +270,15 @@ def render_why(payload, *, console=None):
 
 
 def render_check(payload, *, console=None):
-    status = payload.get("availableStatus") or {}
-    status_id = status.get("id") or "UNKNOWN"
-    label = status.get("label")
-    availability = f"{status_id} ({label})" if label else status_id
-
-    console = Console() if console is None else console
-    table = Table(box=None, show_header=False, padding=(0, 1))
-    table.add_column("Field", style="bold")
-    table.add_column("Value")
-    table.add_row("ID", _safe_text(payload.get("uuid"), keep_newlines=False))
-    table.add_row("Name", _safe_text(payload.get("name") or "null", keep_newlines=False))
-    table.add_row("Availability", _safe_text(availability, keep_newlines=False))
-    console.print(table)
+    availability = format_availability_status(payload.get("availableStatus"))
+    _render_key_value_table(
+        (
+            ("ID", payload.get("uuid")),
+            ("Name", payload.get("name") or "null"),
+            ("Availability", availability),
+        ),
+        console=console,
+    )
 
 
 def render_list(links, detail=False, *, filtered=False, console=None):
@@ -359,7 +367,7 @@ def render_grabber(links, detail=False, *, filtered=False, console=None):
     if detail:
         for link in links:
             console.print(Panel(
-                _safe_text(json.dumps(link, ensure_ascii=False, indent=2, sort_keys=True)),
+                _safe_text(_format_json(link)),
                 title=_safe_text(f"LinkGrabber link {link.get('uuid', 'UNKNOWN')}", keep_newlines=False),
             ))
     render_message("Use 'jd confirm ID' or 'jd confirm --package ID' to move specific Grabber entries, "
