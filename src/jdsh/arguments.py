@@ -96,7 +96,7 @@ def _build_parser_with_commands():
     command("version", 'Show JDSH and JDownloader core versions.')
     command("help", 'Show the command overview.')
 
-    p_add = command("add", 'Add URLs to LinkGrabber from arguments, a UTF-8 file, or the macOS clipboard. Inspect jd grabber, then use jd confirm ID or jd confirm --package ID. Bare jd confirm moves all pending packages. Use jd start to start or resume the controller.')
+    p_add = command("add", 'Add URLs to LinkGrabber from arguments, a UTF-8 file, or the macOS clipboard. Inspect jd grabber, then use jd confirm ID, jd confirm --package ID, or jd confirm --all. Use jd start to start or resume the controller.')
     p_add.add_argument("--clipboard", action="store_true", help="Add links from the macOS clipboard")
     p_add.add_argument("-f", "--file", metavar="PATH", help="Read a UTF-8 text file containing one URL per line")
     p_add.add_argument("urls", nargs="*", metavar="URL", help="URLs to add; can be combined with --file and --clipboard")

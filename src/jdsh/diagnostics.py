@@ -13,6 +13,9 @@ ADVANCED_REASON_KEYS = (
     "FinalLinkState",
 )
 
+ACTIVE_CONTROLLER_STATES = frozenset({"RUNNING", "DOWNLOADING"})
+INACTIVE_CONTROLLER_STATES = frozenset({"STOPPED", "STOPPED_STATE", "PAUSED", "PAUSE"})
+
 
 def available_status(link):
     advanced = link.get("advancedStatus") if link else None
@@ -147,7 +150,7 @@ def diagnose_link(link, controller_state=None):
         }
 
     normalized_controller = str(controller_state).upper() if controller_state is not None else None
-    if normalized_controller in {"STOPPED", "STOPPED_STATE", "PAUSED", "PAUSE"}:
+    if normalized_controller in INACTIVE_CONTROLLER_STATES:
         return {
             "state": "WAITING",
             "reason": f"The download controller is {controller_state}.",

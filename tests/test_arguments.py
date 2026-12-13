@@ -139,3 +139,11 @@ class OtherArgsTests(unittest.TestCase):
                     arguments.parse_args(argv)
                 self.assertEqual(ctx.exception.code, 2)
                 self.assertIn("expected one argument", stderr.getvalue())
+
+    def test_add_help_documents_explicit_confirm_all(self):
+        with patch("sys.stdout", new_callable=io.StringIO) as stdout, self.assertRaises(SystemExit) as ctx:
+            arguments.parse_args(["add", "--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        normalized = " ".join(stdout.getvalue().split())
+        self.assertIn("jd confirm --all", normalized)
+        self.assertNotIn("Bare jd confirm", normalized)
