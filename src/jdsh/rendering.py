@@ -86,10 +86,10 @@ def print_help(*, console=None):
 
     add_section("Dashboard")
     add_cmd("jd", "", "Launch the Interactive TUI")
-    add_cmd("status", "", "Show a static snapshot of the queue")
+    add_cmd("status", "[--json]", "Show a static snapshot of the queue")
 
     add_section("Queue Management")
-    add_cmd("list (ls)", "[-d] [--packages] [filters/sort]", "List downloads; use jd ls --help for search, filters, and sorting")
+    add_cmd("list (ls)", "[-d] [--packages] [--json] [filters/sort]", "List downloads; use jd ls --help for search, filters, and sorting")
     add_cmd("show", "<id> [--json]", "Show raw link, package, URL, and diagnosis details")
     add_cmd("why", "<id> [--json]", "Explain why a download is not progressing")
     add_cmd("check", "<id> [--force] | --all [--json]", "Refresh availability; --force resumes and forces an eligible link")
@@ -112,6 +112,7 @@ def print_help(*, console=None):
     add_cmd("replace", "<uuid> <url>", "Replace a dead link URL")
 
     add_section("Utils")
+    add_cmd("doctor", "[--json]", "Diagnose configuration and JDownloader connectivity")
     add_cmd("version", "", "Show shell and core versions")
     add_cmd("help", "", "Show this help message")
 
@@ -415,6 +416,41 @@ def render_check_all(payload, *, console=None):
         )
     else:
         render_message("No download links to check.", console=console)
+
+
+def render_doctor(report, *, console=None):
+    rows = [
+        ("Status", "OK" if report.get("ok") else "FAILED"),
+        ("Version", f"JDSH v{report.get('version', '0.0.0')}"),
+    ]
+    config_source = report.get("configSource")
+    config_path = report.get("configPath")
+    if config_source == "file":
+        rows.append(("Config", config_path or "file"))
+    elif config_source == "default":
+        rows.append(("Config", "defaults (no jdsh.conf / jdsh.config found)"))
+    else:
+        rows.append(("Config", f"ERROR: {report.get('configError') or 'invalid configuration'}"))
+
+    settings = report.get("settings")
+    if isinstance(settings, dict):
+        rows.append(("Endpoint", f"{settings.get('host')}:{settings.get('port')}"))
+        rows.append(("Loopback", "yes" if settings.get("isLoopback") else "no"))
+        rows.append(("Insecure Remote", "allowed" if settings.get("allowInsecureRemote") else "blocked"))
+        rows.append(("Refresh Rate", f"{settings.get('refreshRate')}s"))
+
+    if report.get("connected"):
+        rows.append(("Connection", "OK"))
+        core_rev = report.get("coreRevision")
+        rows.append(("JD Core", "UNKNOWN" if core_rev is None else core_rev))
+        ctrl = report.get("controllerState")
+        rows.append(("Controller", "UNKNOWN" if ctrl is None else ctrl))
+    elif report.get("connectionError"):
+        rows.append(("Connection", f"FAILED: {report['connectionError']}"))
+    else:
+        rows.append(("Connection", "SKIPPED (fix configuration first)"))
+
+    _render_key_value_table(rows, console=console)
 
 
 def render_message(message, *, console=None):
