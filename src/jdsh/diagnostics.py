@@ -17,6 +17,20 @@ ACTIVE_CONTROLLER_STATES = frozenset({"RUNNING", "DOWNLOADING"})
 INACTIVE_CONTROLLER_STATES = frozenset({"STOPPED", "STOPPED_STATE", "PAUSED", "PAUSE"})
 
 
+def _normalize_controller_state(state):
+    if state is None:
+        return None
+    return str(state).strip().upper()
+
+
+def is_controller_active(state) -> bool:
+    return _normalize_controller_state(state) in ACTIVE_CONTROLLER_STATES
+
+
+def is_controller_inactive(state) -> bool:
+    return _normalize_controller_state(state) in INACTIVE_CONTROLLER_STATES
+
+
 def available_status(link):
     advanced = link.get("advancedStatus") if link else None
     if not isinstance(advanced, dict):
@@ -149,8 +163,7 @@ def diagnose_link(link, controller_state=None):
             "evidence": evidence,
         }
 
-    normalized_controller = str(controller_state).upper() if controller_state is not None else None
-    if normalized_controller in INACTIVE_CONTROLLER_STATES:
+    if is_controller_inactive(controller_state):
         return {
             "state": "WAITING",
             "reason": f"The download controller is {controller_state}.",

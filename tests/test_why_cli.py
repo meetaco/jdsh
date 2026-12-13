@@ -158,5 +158,44 @@ class WhyCommandTests(unittest.TestCase):
         device.downloadcontroller.get_current_state.assert_not_called()
 
 
+class ControllerStateTests(unittest.TestCase):
+    def test_controller_state_helpers_normalize_case_whitespace_and_non_strings(self):
+        from jdsh.diagnostics import is_controller_active, is_controller_inactive
+
+        for state in ("RUNNING", "DOWNLOADING", "running", " downloading "):
+            with self.subTest(active=state):
+                self.assertTrue(is_controller_active(state))
+                self.assertFalse(is_controller_inactive(state))
+
+        for state in ("STOPPED", "STOPPED_STATE", "PAUSED", "PAUSE", "paused", " stopped "):
+            with self.subTest(inactive=state):
+                self.assertTrue(is_controller_inactive(state))
+                self.assertFalse(is_controller_active(state))
+
+        for state in (None, "IDLE", "UNKNOWN", {"unexpected": True}, []):
+            with self.subTest(other=state):
+                self.assertFalse(is_controller_active(state))
+                self.assertFalse(is_controller_inactive(state))
+
+    def test_toggle_state_uses_normalized_controller_state(self):
+        from jdsh.client import JDClient
+
+        for active_state in ("RUNNING", "DOWNLOADING", "running", " DOWNLOADING "):
+            with self.subTest(active_state=active_state):
+                client = JDClient(api=MagicMock())
+                client.device = MagicMock()
+                client.toggle_state(active_state)
+                client.device.downloadcontroller.stop_downloads.assert_called_once_with()
+                client.device.downloadcontroller.start_downloads.assert_not_called()
+
+        for non_active_state in ("STOPPED", "STOPPED_STATE", "PAUSE", "IDLE", None, {"unexpected": True}):
+            with self.subTest(non_active_state=non_active_state):
+                client = JDClient(api=MagicMock())
+                client.device = MagicMock()
+                client.toggle_state(non_active_state)
+                client.device.downloadcontroller.start_downloads.assert_called_once_with()
+                client.device.downloadcontroller.stop_downloads.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
