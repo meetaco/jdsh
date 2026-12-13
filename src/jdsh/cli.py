@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import arguments, config, rendering, services, tui, url_inputs, utils
+from . import accounts, arguments, config, rendering, services, tui, url_inputs, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -191,6 +191,27 @@ def cmd_simple(device, args, *, console=None):
     rendering.render_message(f"Command executed: {args.command}", console=console)
 
 
+def cmd_pause(device, args, *, console=None):
+    paused = getattr(args, "state", "on") == "on"
+    services.pause_downloads(device, paused=paused)
+    rendering.render_message("Command executed: pause" if paused else "Command executed: unpause", console=console)
+
+
+def cmd_accounts(device, args, *, console=None):
+    for action in ("refresh", "enable", "disable"):
+        ids = getattr(args, action, None)
+        if ids:
+            submitted = accounts.apply_account_action(device, action, ids)
+            noun = "account ID" if len(submitted) == 1 else "account IDs"
+            rendering.render_message(f"Submitted account {action} request for {len(submitted)} {noun}.", console=console)
+            return
+    items = accounts.list_accounts(device)
+    if getattr(args, "as_json", False):
+        rendering.render_json(items)
+        return
+    rendering.render_accounts(items, console=console)
+
+
 def cmd_version(device, args, *, console=None):
     rendering.render_message(f"JDSH v{config.VERSION}", console=console)
     try:
@@ -241,7 +262,8 @@ def _main(argv, console=None):
         'grabber': cmd_grabber, 'confirm': cmd_confirm,
         'add': cmd_add, 'remove': cmd_remove, 'rm': cmd_remove,
         'replace': cmd_replace, 'start': cmd_simple,
-        'stop': cmd_simple, 'clear': cmd_simple,
+        'stop': cmd_simple, 'pause': cmd_pause, 'clear': cmd_simple,
+        'accounts': cmd_accounts,
         'enable': cmd_download_action, 'disable': cmd_download_action,
         'resume': cmd_download_action, 'force': cmd_download_action,
         'reset': cmd_download_setting, 'priority': cmd_download_setting,

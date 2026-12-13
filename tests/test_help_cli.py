@@ -12,7 +12,7 @@ from jdsh import cli
 class CommandHelpTests(unittest.TestCase):
     def test_every_command_has_offline_specific_help(self):
         commands = ('status', 'list', 'ls', 'show', 'why', 'check', 'grabber',
-                    'confirm', 'start', 'stop', 'clear', 'version', 'help',
+                    'confirm', 'start', 'stop', 'pause', 'clear', 'accounts', 'version', 'help',
                     'add', 'remove', 'rm', 'replace', 'enable', 'disable', 'resume', 'force', 'reset', 'priority', 'rename', 'directory')
         for command in commands:
             for flag in ('-h', '--help'):
