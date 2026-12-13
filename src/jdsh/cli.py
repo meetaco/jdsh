@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import arguments, config, doctor, rendering, services, stats, tui, url_inputs, utils
+from . import arguments, config, doctor, rendering, services, stats, tui, url_inputs, url_redaction, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -21,12 +21,12 @@ def cmd_status(device, args, *, console=None):
         rendering.render_json({
             "state": state,
             "activeCount": len(active),
-            "enabledUnfinishedCount": len(enabled_unfinished),
+            "queuedEnabledUnfinishedCount": len(enabled_unfinished),
             "speed": summary.speed,
             "bytesLoaded": summary.loaded,
             "bytesTotal": summary.total,
             "bytesRemaining": summary.remaining,
-            "active": active,
+            "active": [url_redaction.redact_link_record(link) for link in active],
         })
         return
     rendering.render_status(state, links, console=console)

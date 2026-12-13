@@ -9,25 +9,23 @@ from .client import JDClient
 from .errors import ConfigError
 
 
-def _resolve_config_candidate(settings_path: Optional[Path] = None) -> Optional[Path]:
-    if settings_path is not None:
-        return Path(settings_path)
-    directory = Path.home() / ".config" / "jdsh"
-    for name in ("jdsh.conf", "jdsh.config"):
-        candidate = directory / name
-        if candidate.exists():
-            return candidate
-    return None
+def _error_message(error: Exception) -> str:
+    return str(error) or type(error).__name__
+
+
+def _json_safe_scalar(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    return str(value)
 
 
 def run_doctor(*, client_factory=JDClient, settings_path: Optional[Path] = None) -> Dict[str, Any]:
     """Inspect local settings and test connectivity to JDownloader."""
-    candidate = _resolve_config_candidate(settings_path)
     report: Dict[str, Any] = {
         "ok": False,
         "version": config.VERSION,
-        "configPath": str(candidate) if candidate is not None else None,
-        "configSource": "default" if candidate is None else "file",
+        "configPath": str(settings_path) if settings_path is not None else None,
+        "configSource": "default",
         "configError": None,
         "settings": None,
         "connected": False,
@@ -37,12 +35,14 @@ def run_doctor(*, client_factory=JDClient, settings_path: Optional[Path] = None)
     }
 
     try:
-        settings = config.load_settings(settings_path)
-    except ConfigError as error:
+        settings, loaded_path = config.load_settings_with_source(settings_path)
+    except (ConfigError, OSError, UnicodeError, ValueError) as error:
         report["configSource"] = "error"
-        report["configError"] = str(error)
+        report["configError"] = _error_message(error)
         return report
 
+    report["configPath"] = str(loaded_path) if loaded_path is not None else None
+    report["configSource"] = "file" if loaded_path is not None else "default"
     report["settings"] = {
         "host": settings.host,
         "port": settings.port,
@@ -56,18 +56,30 @@ def run_doctor(*, client_factory=JDClient, settings_path: Optional[Path] = None)
         device = client.connect()
     except Exception as error:
         logging.getLogger(__name__).debug("Doctor connection check failed", exc_info=True)
-        report["connectionError"] = str(error)
+        report["connectionError"] = _error_message(error)
+        return report
+
+    probe_succeeded = False
+    probe_errors = []
+    try:
+        report["coreRevision"] = _json_safe_scalar(services.core_revision(device))
+        probe_succeeded = True
+    except Exception as error:
+        logging.getLogger(__name__).debug("Doctor core revision check failed", exc_info=True)
+        probe_errors.append(f"coreRevision: {_error_message(error)}")
+    try:
+        state = device.downloadcontroller.get_current_state()
+        report["controllerState"] = None if state is None else str(state)
+        probe_succeeded = True
+    except Exception as error:
+        logging.getLogger(__name__).debug("Doctor controller state check failed", exc_info=True)
+        probe_errors.append(f"controllerState: {_error_message(error)}")
+
+    if not probe_succeeded:
+        report["connected"] = False
+        report["connectionError"] = "; ".join(probe_errors) or "JDownloader API probes failed"
         return report
 
     report["connected"] = True
-    try:
-        report["coreRevision"] = services.core_revision(device)
-    except Exception:
-        logging.getLogger(__name__).debug("Doctor core revision check failed", exc_info=True)
-    try:
-        report["controllerState"] = device.downloadcontroller.get_current_state()
-    except Exception:
-        logging.getLogger(__name__).debug("Doctor controller state check failed", exc_info=True)
-
     report["ok"] = True
     return report

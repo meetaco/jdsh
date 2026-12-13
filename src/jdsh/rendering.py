@@ -434,7 +434,10 @@ def render_doctor(report, *, console=None):
 
     settings = report.get("settings")
     if isinstance(settings, dict):
-        rows.append(("Endpoint", f"{settings.get('host')}:{settings.get('port')}"))
+        host = str(settings.get("host", ""))
+        port = settings.get("port")
+        formatted_host = f"[{host}]" if ":" in host and not (host.startswith("[") and host.endswith("]")) else host
+        rows.append(("Endpoint", f"{formatted_host}:{port}"))
         rows.append(("Loopback", "yes" if settings.get("isLoopback") else "no"))
         rows.append(("Insecure Remote", "allowed" if settings.get("allowInsecureRemote") else "blocked"))
         rows.append(("Refresh Rate", f"{settings.get('refreshRate')}s"))
@@ -445,10 +448,10 @@ def render_doctor(report, *, console=None):
         rows.append(("JD Core", "UNKNOWN" if core_rev is None else core_rev))
         ctrl = report.get("controllerState")
         rows.append(("Controller", "UNKNOWN" if ctrl is None else ctrl))
-    elif report.get("connectionError"):
-        rows.append(("Connection", f"FAILED: {report['connectionError']}"))
-    else:
+    elif config_source == "error":
         rows.append(("Connection", "SKIPPED (fix configuration first)"))
+    else:
+        rows.append(("Connection", f"FAILED: {report.get('connectionError') or 'unknown error'}"))
 
     _render_key_value_table(rows, console=console)
 

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from rich.console import Console
 
-from jdsh import arguments, cli, config, doctor
+from jdsh import arguments, cli, doctor, rendering
 from jdsh.errors import JDConnectionError
 
 
@@ -42,6 +42,32 @@ class DoctorTests(unittest.TestCase):
             self.assertTrue(report["settings"]["isLoopback"])
             self.assertEqual(report["settings"]["refreshRate"], 2.0)
 
+    def test_run_doctor_default_discovery_uses_defaults_and_discovers_home_conf(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_home = Path(tmpdir)
+            device = MagicMock()
+            device.action.return_value = 50002
+            device.downloadcontroller.get_current_state.return_value = "IDLE"
+            client = MagicMock()
+            client.connect.return_value = device
+
+            with patch.object(Path, "home", return_value=fake_home):
+                default_report = doctor.run_doctor(client_factory=lambda s: client)
+            self.assertTrue(default_report["ok"])
+            self.assertEqual(default_report["configSource"], "default")
+            self.assertIsNone(default_report["configPath"])
+
+            conf_dir = fake_home / ".config" / "jdsh"
+            conf_dir.mkdir(parents=True)
+            conf_file = conf_dir / "jdsh.conf"
+            conf_file.write_text("[settings]\nhost = ::1\nport = 3128\n", encoding="utf-8")
+            with patch.object(Path, "home", return_value=fake_home):
+                file_report = doctor.run_doctor(client_factory=lambda s: client)
+            self.assertTrue(file_report["ok"])
+            self.assertEqual(file_report["configSource"], "file")
+            self.assertEqual(file_report["configPath"], str(conf_file))
+            self.assertEqual(file_report["settings"]["host"], "::1")
+
     def test_run_doctor_reports_config_error_without_connecting(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             bad_cfg = Path(tmpdir) / "jdsh.conf"
@@ -56,20 +82,20 @@ class DoctorTests(unittest.TestCase):
             self.assertIsNone(report["settings"])
             factory.assert_not_called()
 
-    def test_run_doctor_reports_connection_failure(self):
+    def test_run_doctor_reports_connection_failure_and_empty_error_message(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cfg = Path(tmpdir) / "jdsh.conf"
             cfg.write_text("[settings]\nhost = 127.0.0.1\nport = 3128\n", encoding="utf-8")
             client = MagicMock()
-            client.connect.side_effect = JDConnectionError("connection refused")
+            client.connect.side_effect = TimeoutError()
 
             report = doctor.run_doctor(client_factory=lambda s: client, settings_path=cfg)
             self.assertFalse(report["ok"])
             self.assertEqual(report["configSource"], "file")
             self.assertFalse(report["connected"])
-            self.assertIn("connection refused", report["connectionError"])
+            self.assertEqual(report["connectionError"], "TimeoutError")
 
-    def test_run_doctor_tolerates_optional_probe_failures(self):
+    def test_run_doctor_fails_when_all_api_probes_fail_and_succeeds_when_one_probe_succeeds(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cfg = Path(tmpdir) / "jdsh.conf"
             cfg.write_text("[settings]\nhost = 127.0.0.1\nport = 3128\n", encoding="utf-8")
@@ -79,11 +105,18 @@ class DoctorTests(unittest.TestCase):
             client = MagicMock()
             client.connect.return_value = device
 
-            report = doctor.run_doctor(client_factory=lambda s: client, settings_path=cfg)
-            self.assertTrue(report["ok"])
-            self.assertTrue(report["connected"])
-            self.assertIsNone(report["coreRevision"])
-            self.assertIsNone(report["controllerState"])
+            failed_report = doctor.run_doctor(client_factory=lambda s: client, settings_path=cfg)
+            self.assertFalse(failed_report["ok"])
+            self.assertFalse(failed_report["connected"])
+            self.assertIn("coreRevision", failed_report["connectionError"])
+
+            device.downloadcontroller.get_current_state.side_effect = None
+            device.downloadcontroller.get_current_state.return_value = "IDLE"
+            partial_report = doctor.run_doctor(client_factory=lambda s: client, settings_path=cfg)
+            self.assertTrue(partial_report["ok"])
+            self.assertTrue(partial_report["connected"])
+            self.assertIsNone(partial_report["coreRevision"])
+            self.assertEqual(partial_report["controllerState"], "IDLE")
 
     def test_cli_doctor_json_exits_nonzero_on_failure(self):
         failing_report = {
@@ -111,15 +144,15 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 1)
         self.assertEqual(json.loads(stdout.getvalue()), failing_report)
 
-    def test_cli_doctor_text_output_sanitizes_values(self):
+    def test_render_doctor_covers_ipv6_sanitization_file_error_and_empty_connection_error(self):
         ok_report = {
             "ok": True,
             "version": "1.0.1",
-            "configPath": None,
-            "configSource": "default",
+            "configPath": "/tmp/jdsh.conf",
+            "configSource": "file",
             "configError": None,
             "settings": {
-                "host": "127.0.0.1",
+                "host": "::1",
                 "port": 3128,
                 "refreshRate": 1.0,
                 "allowInsecureRemote": False,
@@ -131,18 +164,38 @@ class DoctorTests(unittest.TestCase):
             "controllerState": "IDLE\x1b[31m",
         }
         buf = io.StringIO()
-        with patch.object(doctor, "run_doctor", return_value=ok_report):
-            cli.main(["doctor"], console=Console(file=buf, force_terminal=False, width=120))
+        rendering.render_doctor(ok_report, console=Console(file=buf, force_terminal=False, width=120))
         output = buf.getvalue()
-        self.assertIn("OK", output)
-        self.assertIn("127.0.0.1:3128", output)
-        self.assertIn("12345", output)
+        self.assertIn("[::1]:3128", output)
+        self.assertIn("/tmp/jdsh.conf", output)
         self.assertIn("IDLE", output)
         self.assertNotIn("\x1b", output)
 
+        config_err_buf = io.StringIO()
+        rendering.render_doctor(
+            {"ok": False, "version": "1.0.1", "configSource": "error", "configError": "bad port", "connected": False},
+            console=Console(file=config_err_buf, force_terminal=False, width=120),
+        )
+        self.assertIn("SKIPPED", config_err_buf.getvalue())
+
+        empty_conn_err_buf = io.StringIO()
+        rendering.render_doctor(
+            {
+                "ok": False,
+                "version": "1.0.1",
+                "configSource": "default",
+                "settings": {"host": "127.0.0.1", "port": 3128, "refreshRate": 1.0, "allowInsecureRemote": False, "isLoopback": True},
+                "connected": False,
+                "connectionError": "",
+            },
+            console=Console(file=empty_conn_err_buf, force_terminal=False, width=120),
+        )
+        self.assertIn("FAILED: unknown error", empty_conn_err_buf.getvalue())
+        self.assertNotIn("SKIPPED", empty_conn_err_buf.getvalue())
+
 
 class StatusAndListJsonTests(unittest.TestCase):
-    def test_cmd_status_json_outputs_summary_and_active_links(self):
+    def test_cmd_status_json_outputs_summary_and_redacts_active_urls(self):
         device = MagicMock()
         device.downloadcontroller.get_current_state.return_value = "RUNNING"
         device.downloads.query_links.return_value = [
@@ -156,6 +209,7 @@ class StatusAndListJsonTests(unittest.TestCase):
                 "speed": 200,
                 "eta": 3,
                 "status": "Downloading",
+                "url": "https://user:secret@example.com/a.zip?token=tok1",
             },
             {
                 "name": "b.zip",
@@ -174,13 +228,14 @@ class StatusAndListJsonTests(unittest.TestCase):
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["state"], "RUNNING")
         self.assertEqual(payload["activeCount"], 1)
-        self.assertEqual(payload["enabledUnfinishedCount"], 1)
+        self.assertEqual(payload["queuedEnabledUnfinishedCount"], 1)
         self.assertEqual(payload["speed"], 200)
         self.assertEqual(payload["bytesLoaded"], 400)
         self.assertEqual(payload["bytesTotal"], 1000)
         self.assertEqual(payload["bytesRemaining"], 600)
         self.assertEqual(len(payload["active"]), 1)
-        self.assertEqual(payload["active"][0]["name"], "a.zip")
+        self.assertNotIn("secret", payload["active"][0]["url"])
+        self.assertNotIn("tok1", payload["active"][0]["url"])
 
     def test_cmd_list_json_and_detail_redacts_urls(self):
         device = MagicMock()
