@@ -505,6 +505,8 @@ def render_move_completed(payload, *, console=None):
         status = f"DISABLED (removed {removed} managed script{'s' if removed != 1 else ''})"
     elif payload.get("configured"):
         status = "CONFIGURED"
+    elif payload.get("inactiveReason"):
+        status = f"INACTIVE ({payload['inactiveReason']})"
     else:
         status = "NOT CONFIGURED"
 
@@ -513,7 +515,7 @@ def render_move_completed(payload, *, console=None):
         rows.append(("Incomplete Dir", payload["incompleteDirectory"]))
     if payload.get("completedDirectory") is not None:
         rows.append(("Completed Dir", payload["completedDirectory"]))
-    if payload.get("configured"):
+    if payload.get("configured") or payload.get("inactiveReason"):
         rows.append(("Include Archives", "yes" if payload.get("includeArchives") else "no"))
     if "defaultDownloadFolder" in payload:
         rows.append(("Default Folder", payload.get("defaultDownloadFolder") or "-"))
@@ -534,6 +536,10 @@ def render_move_completed(payload, *, console=None):
 
     if payload.get("scriptName") and action != "disabled":
         rows.append(("Managed Script", payload["scriptName"]))
+    if payload.get("restartRecommended"):
+        rows.append(("Note", "Event Scripter was enabled; restart JDownloader if the extension was not loaded"))
+    if action == "disabled":
+        rows.append(("Note", "DefaultDownloadFolder and CleanupAfterDownloadAction were left unchanged"))
 
     _render_key_value_table(rows, console=console)
 

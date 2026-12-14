@@ -27,29 +27,49 @@ def _is_windows_path(path: str) -> bool:
     return PureWindowsPath(path).is_absolute() and not PurePosixPath(path).is_absolute()
 
 
-def _normalize_path_key(path: str) -> Tuple[bool, str]:
-    is_win = _is_windows_path(path)
-    if is_win:
-        return True, str(PureWindowsPath(path)).casefold()
-    return False, str(PurePosixPath(path))
+def _parse_and_validate_directory(path: str, label: str) -> Tuple[bool, Any, str]:
+    raw = directory_value(path)
+    is_win = _is_windows_path(raw)
+    parsed = PureWindowsPath(raw) if is_win else PurePosixPath(raw)
+    if ".." in parsed.parts:
+        raise ValueError(f"{label} directory must not contain '..' path segments")
+    if len(parsed.parts) <= 1:
+        raise ValueError(f"{label} directory must not be a filesystem root")
+    normalized = str(parsed)
+    return is_win, parsed, normalized
+
+
+def _is_same_or_child(child_parts: Tuple[str, ...], parent_parts: Tuple[str, ...]) -> bool:
+    return len(child_parts) >= len(parent_parts) and child_parts[:len(parent_parts)] == parent_parts
 
 
 def validate_directory_pair(incomplete: str, completed: str) -> Tuple[str, str]:
-    """Validate incomplete/completed directories without inspecting the local filesystem."""
-    incomplete = directory_value(incomplete)
-    completed = directory_value(completed)
+    """Validate and normalize incomplete/completed directories without local FS checks."""
+    inc_win, inc_parsed, inc_norm = _parse_and_validate_directory(incomplete, "incomplete")
+    comp_win, comp_parsed, comp_norm = _parse_and_validate_directory(completed, "completed")
 
-    inc_win, inc_key = _normalize_path_key(incomplete)
-    comp_win, comp_key = _normalize_path_key(completed)
     if inc_win != comp_win:
         raise ValueError("incomplete and completed directories must use the same path style (POSIX or Windows)")
-    if inc_key == comp_key:
+
+    if inc_win:
+        inc_parts = tuple(part.casefold() for part in inc_parsed.parts)
+        comp_parts = tuple(part.casefold() for part in comp_parsed.parts)
+    else:
+        inc_parts = inc_parsed.parts
+        comp_parts = comp_parsed.parts
+
+    if inc_parts == comp_parts:
         raise ValueError("incomplete and completed directories must be different")
-    return incomplete, completed
+    if _is_same_or_child(inc_parts, comp_parts) or _is_same_or_child(comp_parts, inc_parts):
+        raise ValueError(
+            "incomplete and completed directories must not overlap (neither may be inside the other)"
+        )
+    return inc_norm, comp_norm
 
 
 def build_event_script(incomplete: str, completed: str, *, include_archives: bool = False) -> str:
     """Build the JDownloader Event Scripter JS snippet for ON_PACKAGE_FINISHED."""
+    incomplete, completed = validate_directory_pair(incomplete, completed)
     config_meta = {
         "incomplete": incomplete,
         "completed": completed,
@@ -71,17 +91,32 @@ def build_event_script(incomplete: str, completed: str, *, include_archives: boo
         "    if (!package || !package.isFinished()) {",
         "        return;",
         "    }",
+        "    var pkgLinks = package.getDownloadLinks();",
+        "    if (!pkgLinks || pkgLinks.length === 0) {",
+        "        return;",
+        "    }",
         "    if (!includeArchives) {",
-        "        var links = package.getDownloadLinks();",
-        "        for (var i = 0; i < links.length; i++) {",
-        "            if (links[i].getArchive() != null) {",
+        "        for (var i = 0; i < pkgLinks.length; i++) {",
+        "            if (pkgLinks[i].getArchive() != null) {",
         "                return;",
         "            }",
         "        }",
         "    }",
         "",
+        "    function isWindowsPath(p) {",
+        "        return /^[A-Za-z]:[\\\\/]/.test(p) || /^\\\\\\\\/.test(p);",
+        "    }",
+        "",
+        "    var useWin = isWindowsPath(incompleteDir) || isWindowsPath(completedDir);",
+        '    var sep = useWin ? "\\\\" : "/";',
+        "",
         "    function normalizePath(p) {",
         '        var s = String(p || "").replace(/\\\\/g, "/");',
+        '        var unc = useWin && s.indexOf("//") === 0;',
+        '        s = s.replace(/\\/{2,}/g, "/");',
+        "        if (unc) {",
+        '            s = "/" + s;',
+        "        }",
         '        while (s.length > 1 && s.charAt(s.length - 1) === "/") {',
         '            if (/^[A-Za-z]:\\/$/.test(s)) {',
         "                break;",
@@ -91,12 +126,15 @@ def build_event_script(incomplete: str, completed: str, *, include_archives: boo
         "        return s;",
         "    }",
         "",
-        "    function isWindowsPath(p) {",
-        "        return /^[A-Za-z]:[\\\\/]/.test(p) || /^\\\\\\\\/.test(p);",
+        "    function hasParentRef(normPath) {",
+        '        var segs = normPath.split("/");',
+        "        for (var k = 0; k < segs.length; k++) {",
+        '            if (segs[k] === "..") {',
+        "                return true;",
+        "            }",
+        "        }",
+        "        return false;",
         "    }",
-        "",
-        "    var useWin = isWindowsPath(incompleteDir) || isWindowsPath(completedDir);",
-        '    var sep = useWin ? "\\\\" : "/";',
         "",
         "    function keyOf(p) {",
         "        var n = normalizePath(p);",
@@ -109,14 +147,15 @@ def build_event_script(incomplete: str, completed: str, *, include_archives: boo
         "        if (p === b) {",
         "            return true;",
         "        }",
-        '        if (b === "/" || /^[a-z]:\\/$/.test(b)) {',
-        "            return p.indexOf(b) === 0;",
-        "        }",
         '        return p.indexOf(b + "/") === 0;',
         "    }",
         "",
         "    var srcRaw = package.getDownloadFolder();",
         "    if (!srcRaw) {",
+        "        return;",
+        "    }",
+        "    var srcNorm = normalizePath(srcRaw);",
+        "    if (hasParentRef(srcNorm)) {",
         "        return;",
         "    }",
         "    if (!isSameOrChild(srcRaw, incompleteDir)) {",
@@ -126,13 +165,8 @@ def build_event_script(incomplete: str, completed: str, *, include_archives: boo
         "        return;",
         "    }",
         "",
-        "    var srcNorm = normalizePath(srcRaw);",
         "    var incNorm = normalizePath(incompleteDir);",
-        '    var rel = "";',
-        "    if (srcNorm.length > incNorm.length) {",
-        '        var incEndsSlash = incNorm.charAt(incNorm.length - 1) === "/";',
-        "        rel = incEndsSlash ? srcNorm.slice(incNorm.length) : srcNorm.slice(incNorm.length + 1);",
-        "    }",
+        '    var rel = srcNorm.length > incNorm.length ? srcNorm.slice(incNorm.length + 1) : "";',
         "",
         "    function joinOut(base, relative) {",
         "        var b = String(base);",
@@ -153,44 +187,65 @@ def build_event_script(incomplete: str, completed: str, *, include_archives: boo
         "    }",
         "",
         "    var targetDir = joinOut(completedDir, rel);",
-        "    var moved = false;",
+        "    var filesToMove = [];",
+        "    var seenDest = {};",
         "",
-        "    if (rel) {",
-        "        var srcPath = getPath(srcRaw);",
-        "        var destPath = getPath(targetDir);",
-        "        if (!srcPath.exists() || destPath.exists()) {",
+        "    // Pre-flight check: collect only finished links belonging to this package",
+        "    // and abort without moving anything if any destination file already exists.",
+        "    for (var j = 0; j < pkgLinks.length; j++) {",
+        "        var dl = pkgLinks[j];",
+        "        if (!dl || (typeof dl.isFinished === \"function\" && !dl.isFinished())) {",
+        "            continue;",
+        "        }",
+        "        var dlPath = dl.getDownloadPath();",
+        "        if (!dlPath) {",
+        "            continue;",
+        "        }",
+        "        var lp = getPath(dlPath);",
+        "        if (!lp.exists()) {",
+        "            continue;",
+        "        }",
+        "        var destFileStr = joinOut(targetDir, lp.getName());",
+        "        var destKey = useWin ? destFileStr.toLowerCase() : destFileStr;",
+        "        if (seenDest[destKey] || getPath(destFileStr).exists()) {",
         "            return;",
         "        }",
-        '        var lastSlash = rel.lastIndexOf("/");',
-        '        var parentRel = lastSlash >= 0 ? rel.slice(0, lastSlash) : "";',
-        "        var destParent = joinOut(completedDir, parentRel);",
-        "        var destParentPath = getPath(destParent);",
-        "        if (!destParentPath.exists()) {",
-        "            destParentPath.mkdirs();",
+        "        seenDest[destKey] = true;",
+        "        filesToMove.push(lp);",
+        "    }",
+        "",
+        "    if (filesToMove.length === 0) {",
+        "        return;",
+        "    }",
+        "",
+        "    var targetDirPath = getPath(targetDir);",
+        "    if (!targetDirPath.exists()) {",
+        "        targetDirPath.mkdirs();",
+        "    }",
+        "",
+        "    var allMoved = true;",
+        "    for (var m = 0; m < filesToMove.length; m++) {",
+        "        if (!filesToMove[m].moveTo(targetDir)) {",
+        "            allMoved = false;",
         "        }",
-        "        moved = srcPath.moveTo(destParent);",
-        "    } else {",
-        "        var compPath = getPath(completedDir);",
-        "        if (!compPath.exists()) {",
-        "            compPath.mkdirs();",
-        "        }",
-        "        var pkgLinks = package.getDownloadLinks();",
-        "        for (var j = 0; j < pkgLinks.length; j++) {",
-        "            var lp = getPath(pkgLinks[j].getDownloadPath());",
-        "            if (lp.exists()) {",
-        "                var destFile = getPath(joinOut(completedDir, lp.getName()));",
-        "                if (!destFile.exists()) {",
-        "                    if (lp.moveTo(completedDir)) {",
-        "                        moved = true;",
-        "                    }",
-        "                }",
+        "    }",
+        "",
+        "    if (!allMoved) {",
+        "        return;",
+        "    }",
+        "",
+        "    // Remove the source subdirectory only if it is now empty (never touch shared folders).",
+        "    if (rel) {",
+        "        var srcPath = getPath(srcRaw);",
+        "        if (srcPath.exists() && typeof srcPath.getChildren === \"function\") {",
+        "            var remaining = srcPath.getChildren();",
+        "            if (remaining && remaining.length === 0 && typeof srcPath.delete === \"function\") {",
+        "                srcPath.delete();",
         "            }",
         "        }",
         "    }",
         "",
-        "    if (moved) {",
-        '        callAPI("downloadsV2", "setDownloadDirectory", targetDir, [package.getUUID()]);',
-        "    }",
+        '    callAPI("downloadsV2", "setDownloadDirectory", targetDir, [package.getUUID()]);',
         "})();",
     ])
 
@@ -198,8 +253,6 @@ def build_event_script(incomplete: str, completed: str, *, include_archives: boo
 def _is_managed_script(entry: Any) -> bool:
     if not isinstance(entry, dict):
         return False
-    if entry.get("name") == MANAGED_SCRIPT_NAME:
-        return True
     script = entry.get("script")
     return isinstance(script, str) and MANAGED_SCRIPT_MARKER in script
 
@@ -259,7 +312,7 @@ def _set_config_entry(device, entry: Dict[str, Any], value: Any, description: st
     storage = entry.get("storage")
     if not isinstance(interface_name, str) or not isinstance(key, str):
         raise ServiceError(f"JDownloader config entry for {description} is missing interface or key")
-    storage_param = storage if isinstance(storage, str) and storage else "null"
+    storage_param = storage if isinstance(storage, str) and storage else None
     result = device.action("/config/set", [interface_name, storage_param, key, value])
     if result is False:
         raise ServiceError(f"JDownloader did not accept the config update for {description}")
@@ -295,10 +348,31 @@ def get_move_completed_status(device) -> Dict[str, Any]:
                 break
 
     parsed = parse_managed_script_config(managed_entry.get("script")) if managed_entry else None
-    configured = managed_entry is not None and bool(managed_entry.get("enabled", False))
+    script_enabled = bool(managed_entry.get("enabled", False)) if managed_entry else False
+    trigger_matches = (
+        managed_entry.get("eventTrigger") == EVENT_TRIGGER_PACKAGE_FINISHED
+        if managed_entry is not None
+        else False
+    )
+    configured = (
+        managed_entry is not None
+        and script_enabled
+        and trigger_matches
+        and event_scripter_enabled is not False
+    )
+
+    inactive_reason = None
+    if managed_entry is not None and not configured:
+        if event_scripter_enabled is False:
+            inactive_reason = "Event Scripter extension is disabled"
+        elif not script_enabled:
+            inactive_reason = "managed script is disabled"
+        elif not trigger_matches:
+            inactive_reason = f"unexpected eventTrigger ({managed_entry.get('eventTrigger')!r})"
 
     return {
         "configured": configured,
+        "inactiveReason": inactive_reason,
         "incompleteDirectory": parsed["incomplete"] if parsed else None,
         "completedDirectory": parsed["completed"] if parsed else None,
         "includeArchives": parsed["includeArchives"] if parsed else False,
@@ -332,6 +406,7 @@ def configure_move_completed(
         )
 
     existing_scripts = _extract_scripts(scripts_entry)
+    es_was_enabled = bool(enabled_entry.get("value")) if enabled_entry is not None else None
 
     general_entries = _query_config_entries(device, GENERAL_SETTINGS_INTERFACE, include_extensions=False)
     default_folder_entry = _find_entry(general_entries, DEFAULT_DOWNLOAD_FOLDER_KEY)
@@ -366,17 +441,36 @@ def configure_move_completed(
     if not replaced:
         updated_scripts.append(new_script_entry)
 
-    if set_default_folder:
-        _set_config_entry(device, default_folder_entry, incomplete, "DefaultDownloadFolder")
+    # Apply the most failure-prone Event Scripter updates first and roll back
+    # previously applied writes if a later /config/set fails.
+    applied: List[Tuple[Dict[str, Any], Any, str]] = []
+    updates: List[Tuple[Dict[str, Any], Any, Any, str]] = [
+        (scripts_entry, existing_scripts, updated_scripts, "EventScripter.Scripts"),
+    ]
+    enable_es_changed = enabled_entry is not None and not bool(enabled_entry.get("value"))
+    if enable_es_changed:
+        updates.append((enabled_entry, enabled_entry.get("value"), True, "EventScripter.Enabled"))
     if preserve_history:
-        _set_config_entry(device, cleanup_entry, CLEANUP_NEVER, "CleanupAfterDownloadAction")
-    if enabled_entry is not None and not bool(enabled_entry.get("value")):
-        _set_config_entry(device, enabled_entry, True, "EventScripter.Enabled")
-    _set_config_entry(device, scripts_entry, updated_scripts, "EventScripter.Scripts")
+        updates.append((cleanup_entry, cleanup_entry.get("value"), CLEANUP_NEVER, "CleanupAfterDownloadAction"))
+    if set_default_folder:
+        updates.append((default_folder_entry, default_folder_entry.get("value"), incomplete, "DefaultDownloadFolder"))
+
+    try:
+        for entry, previous_value, new_value, description in updates:
+            _set_config_entry(device, entry, new_value, description)
+            applied.append((entry, previous_value, description))
+    except Exception:
+        for entry, previous_value, description in reversed(applied):
+            try:
+                _set_config_entry(device, entry, previous_value, f"rollback {description}")
+            except Exception:
+                pass
+        raise
 
     return {
         "action": "configured",
         "configured": True,
+        "inactiveReason": None,
         "incompleteDirectory": incomplete,
         "completedDirectory": completed,
         "includeArchives": bool(include_archives),
@@ -390,6 +484,7 @@ def configure_move_completed(
         "cleanupAfterDownloadUpdated": bool(preserve_history),
         "eventScripterInstalled": True,
         "eventScripterEnabled": True if enabled_entry is not None else None,
+        "restartRecommended": bool(enable_es_changed and es_was_enabled is False),
         "scriptName": MANAGED_SCRIPT_NAME,
     }
 
@@ -413,6 +508,7 @@ def disable_move_completed(device) -> Dict[str, Any]:
         "action": "disabled",
         "configured": False,
         "removedScripts": removed,
+        "generalSettingsUnchanged": True,
         "eventScripterInstalled": True,
         "eventScripterEnabled": bool(enabled_entry.get("value")) if enabled_entry is not None else None,
         "scriptName": MANAGED_SCRIPT_NAME,
