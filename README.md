@@ -187,6 +187,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 │    priority                 <level> [<id>...] [--package <id>]   Set link/package priorities                                                                         │
 │    rename                   <name> --link <id> | --package <id>  Rename one link or package                                                                          │
 │    directory                <path> --package <id>                Change package download destination                                                                 │
+│    move-completed           [--incomplete <dir> --completed <dir> | --disable] Configure auto-move of finished packages                                              │
 │    start                                             Start/Resume downloads                                                                                          │
 │    stop                                              Stop downloads                                                                                                  │
 │    clear                                             Remove finished items from list                                                                                 │
@@ -378,6 +379,49 @@ These commands validate values before connecting and submit one request without
 retrying. Messages show submitted target counts; acceptance does not prove the
 asynchronous changes have completed. Missing/stale IDs can be ignored upstream.
 Inspect `jd ls -d` or `jd show ID` afterward to confirm the resulting state.
+
+### Separating incomplete and completed download directories (`move-completed`)
+
+```bash
+jd move-completed
+jd move-completed --incomplete /downloads/incomplete --completed /downloads/complete
+jd move-completed --incomplete /downloads/incomplete --completed /downloads/complete --keep-default
+jd move-completed --disable
+jd move-completed --json
+```
+
+`move-completed` configures JDownloader 2 to keep in-progress packages in an
+incomplete directory and automatically move each package under that directory
+to a completed directory once the package finishes:
+
+- `--incomplete` and `--completed` must be non-root, non-overlapping absolute
+  paths (without `..` segments) using the same path style (POSIX or Windows).
+- By default, setting `--incomplete` and `--completed` updates
+  `GeneralSettings.DefaultDownloadFolder` to `--incomplete` (skip with
+  `--keep-default`) and sets `GeneralSettings.CleanupAfterDownloadAction` to
+  `NEVER` (skip with `--keep-cleanup`) so completed entries remain in the
+  download list and metadata-based duplicate detection continues to work after
+  files are moved.
+- JDSH upserts a dedicated `ON_PACKAGE_FINISHED` Event Scripter entry (matched
+  by its `// jdsh-managed: move-completed` marker so user scripts are never
+  overwritten) and enables Event Scripter if it is installed but disabled
+  (restart JDownloader if the extension was not loaded yet). If Event Scripter
+  is not installed in JDownloader, the command fails before changing any
+  setting, and any mid-update failure rolls back previously applied writes.
+- When a finished package resides in `--incomplete` (or a subdirectory of it),
+  the script pre-checks all finished link files for destination conflicts,
+  moves only that package's finished link files into `--completed` (preserving
+  relative subdirectories and never touching other packages sharing a folder),
+  removes the source subdirectory only if it is now empty, and calls
+  `downloadsV2/setDownloadDirectory` only when all files moved so JDownloader
+  updates package destination metadata consistently.
+- Packages containing archive links are skipped by default to avoid racing with
+  JDownloader's Archive Extractor; pass `--include-archives` to move them as
+  well.
+- Run `jd move-completed` without options (or with `--json`) to inspect the
+  current settings, and `jd move-completed --disable` to remove the JDSH-managed
+  script without touching other Event Scripter scripts
+  (`DefaultDownloadFolder` and `CleanupAfterDownloadAction` are left unchanged).
 
 ### Browsing the download queue
 

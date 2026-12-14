@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import accounts, arguments, config, doctor, rendering, services, stats, tui, url_inputs, url_redaction, utils
+from . import accounts, arguments, config, doctor, move_completed, rendering, services, stats, tui, url_inputs, url_redaction, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -233,6 +233,27 @@ def cmd_accounts(device, args, *, console=None):
     rendering.render_accounts(items, console=console)
 
 
+def cmd_move_completed(device, args, *, console=None):
+    if getattr(args, "disable", False):
+        payload = move_completed.disable_move_completed(device)
+    elif getattr(args, "incomplete", None) is not None and getattr(args, "completed", None) is not None:
+        payload = move_completed.configure_move_completed(
+            device,
+            args.incomplete,
+            args.completed,
+            set_default_folder=not getattr(args, "keep_default", False),
+            preserve_history=not getattr(args, "keep_cleanup", False),
+            include_archives=getattr(args, "include_archives", False),
+        )
+    else:
+        payload = move_completed.get_move_completed_status(device)
+
+    if getattr(args, "as_json", False):
+        rendering.render_json(payload)
+        return
+    rendering.render_move_completed(payload, console=console)
+
+
 def cmd_version(device, args, *, console=None):
     rendering.render_message(f"JDSH v{config.VERSION}", console=console)
     try:
@@ -302,6 +323,7 @@ def _main(argv, console=None):
         'resume': cmd_download_action, 'force': cmd_download_action,
         'reset': cmd_download_setting, 'priority': cmd_download_setting,
         'rename': cmd_download_setting, 'directory': cmd_download_setting,
+        'move-completed': cmd_move_completed,
         'version': cmd_version,
     }
     handler = actions.get(args.command)

@@ -5,6 +5,7 @@ from typing import Sequence
 
 from .accounts import account_id
 from .grabber_view import AVAILABILITIES
+from .move_completed import validate_directory_pair
 from .queue_options import LINK_STATES, SORT_KEYS
 from .download_selection import SELECTION_OPTION_COMMANDS, download_id
 from .download_values import nonblank_text, priority_value, rename_value, directory_value
@@ -162,6 +163,19 @@ def _build_parser_with_commands():
     p_directory.add_argument("path", type=_value_type(directory_value), metavar="PATH", help="Absolute POSIX or Windows path; passed unchanged to JDownloader")
     p_directory.add_argument("--package", action="append", type=_download_id, required=True, metavar="ID", help="Package ID; repeat for multiple packages")
 
+    p_move_completed = command(
+        "move-completed",
+        "Inspect or configure JDownloader to move finished packages from an incomplete directory to a completed directory via Event Scripter.",
+        allow_abbrev=False,
+    )
+    p_move_completed.add_argument("--incomplete", type=_value_type(directory_value), metavar="PATH", help="Absolute POSIX or Windows path for incomplete packages on the JDownloader machine")
+    p_move_completed.add_argument("--completed", type=_value_type(directory_value), metavar="PATH", help="Absolute POSIX or Windows path where finished packages are moved")
+    p_move_completed.add_argument("--disable", action="store_true", help="Remove the JDSH-managed move-completed Event Scripter rule")
+    p_move_completed.add_argument("--keep-default", action="store_true", help="Do not update JDownloader DefaultDownloadFolder to --incomplete")
+    p_move_completed.add_argument("--keep-cleanup", action="store_true", help="Do not set JDownloader CleanupAfterDownloadAction to NEVER")
+    p_move_completed.add_argument("--include-archives", action="store_true", help="Also move finished packages containing archives (may conflict with auto-extraction)")
+    p_move_completed.add_argument("--json", action="store_true", dest="as_json", help="Print configuration status or result as JSON")
+
     p_rep = command("replace", 'Add a replacement URL with autostart, then remove the original link.')
     p_rep.add_argument("uuid", type=_download_id, metavar="ID", help="Original download link ID shown by jd ls")
     p_rep.add_argument("url", metavar="URL", help="Replacement URL")
@@ -270,6 +284,23 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         parser.error("jd add requires at least one URL, --clipboard, or --file")
     if args.command == "accounts" and args.as_json and (args.refresh or args.enable or args.disable):
         commands["accounts"].error("--json cannot be combined with --refresh, --enable, or --disable")
+    if args.command == "move-completed":
+        has_inc = args.incomplete is not None
+        has_comp = args.completed is not None
+        has_modifiers = args.keep_default or args.keep_cleanup or args.include_archives
+        if args.disable and (has_inc or has_comp or has_modifiers):
+            commands["move-completed"].error(
+                "--disable cannot be combined with --incomplete, --completed, --keep-default, --keep-cleanup, or --include-archives"
+            )
+        if has_inc != has_comp:
+            commands["move-completed"].error("--incomplete and --completed must be specified together")
+        if has_modifiers and not (has_inc and has_comp):
+            commands["move-completed"].error("--keep-default, --keep-cleanup, and --include-archives require --incomplete and --completed")
+        if has_inc and has_comp:
+            try:
+                validate_directory_pair(args.incomplete, args.completed)
+            except ValueError as error:
+                commands["move-completed"].error(str(error))
     if args.command == "check":
         if args.id is None and not args.all_links:
             parser.error("jd check requires <id> or --all")

@@ -106,6 +106,7 @@ def print_help(*, console=None):
     add_cmd("priority", "<level> [<id>...] [--package <id>]", "Set selected link/package priorities")
     add_cmd("rename", "<name> --link <id> | --package <id>", "Rename one link or package")
     add_cmd("directory", "<path> --package <id>", "Change package download destination")
+    add_cmd("move-completed", "[--incomplete <dir> --completed <dir> | --disable] [--json]", "Configure automatic moving of finished packages")
     add_cmd("start", "", "Start/Resume downloads")
     add_cmd("stop", "", "Stop downloads")
     add_cmd("pause", "[on|off]", "Pause or unpause downloads (default: on)")
@@ -493,6 +494,52 @@ def render_doctor(report, *, console=None):
         rows.append(("Connection", "SKIPPED (fix configuration first)"))
     else:
         rows.append(("Connection", f"FAILED: {report.get('connectionError') or 'unknown error'}"))
+
+    _render_key_value_table(rows, console=console)
+
+
+def render_move_completed(payload, *, console=None):
+    action = payload.get("action")
+    if action == "disabled":
+        removed = payload.get("removedScripts", 0)
+        status = f"DISABLED (removed {removed} managed script{'s' if removed != 1 else ''})"
+    elif payload.get("configured"):
+        status = "CONFIGURED"
+    elif payload.get("inactiveReason"):
+        status = f"INACTIVE ({payload['inactiveReason']})"
+    else:
+        status = "NOT CONFIGURED"
+
+    rows = [("Status", status)]
+    if payload.get("incompleteDirectory") is not None:
+        rows.append(("Incomplete Dir", payload["incompleteDirectory"]))
+    if payload.get("completedDirectory") is not None:
+        rows.append(("Completed Dir", payload["completedDirectory"]))
+    if payload.get("configured") or payload.get("inactiveReason"):
+        rows.append(("Include Archives", "yes" if payload.get("includeArchives") else "no"))
+    if "defaultDownloadFolder" in payload:
+        rows.append(("Default Folder", payload.get("defaultDownloadFolder") or "-"))
+    if "cleanupAfterDownload" in payload:
+        rows.append(("Cleanup Action", payload.get("cleanupAfterDownload") or "-"))
+
+    installed = payload.get("eventScripterInstalled")
+    enabled = payload.get("eventScripterEnabled")
+    if installed is False:
+        es_status = "NOT INSTALLED"
+    elif enabled is True:
+        es_status = "ENABLED"
+    elif enabled is False:
+        es_status = "DISABLED"
+    else:
+        es_status = "INSTALLED" if installed else "UNKNOWN"
+    rows.append(("Event Scripter", es_status))
+
+    if payload.get("scriptName") and action != "disabled":
+        rows.append(("Managed Script", payload["scriptName"]))
+    if payload.get("restartRecommended"):
+        rows.append(("Note", "Event Scripter was enabled; restart JDownloader if the extension was not loaded"))
+    if action == "disabled":
+        rows.append(("Note", "DefaultDownloadFolder and CleanupAfterDownloadAction were left unchanged"))
 
     _render_key_value_table(rows, console=console)
 
