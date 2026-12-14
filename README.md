@@ -187,6 +187,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 │    priority                 <level> [<id>...] [--package <id>]   Set link/package priorities                                                                         │
 │    rename                   <name> --link <id> | --package <id>  Rename one link or package                                                                          │
 │    directory                <path> --package <id>                Change package download destination                                                                 │
+│    move-completed           [--incomplete <dir> --completed <dir> | --disable] Configure auto-move of finished packages                                              │
 │    start                                             Start/Resume downloads                                                                                          │
 │    stop                                              Stop downloads                                                                                                  │
 │    clear                                             Remove finished items from list                                                                                 │
@@ -378,6 +379,42 @@ These commands validate values before connecting and submit one request without
 retrying. Messages show submitted target counts; acceptance does not prove the
 asynchronous changes have completed. Missing/stale IDs can be ignored upstream.
 Inspect `jd ls -d` or `jd show ID` afterward to confirm the resulting state.
+
+### Separating incomplete and completed download directories (`move-completed`)
+
+```bash
+jd move-completed
+jd move-completed --incomplete /downloads/incomplete --completed /downloads/complete
+jd move-completed --incomplete /downloads/incomplete --completed /downloads/complete --keep-default
+jd move-completed --disable
+jd move-completed --json
+```
+
+`move-completed` configures JDownloader 2 to keep in-progress packages in an
+incomplete directory and automatically move each package under that directory
+to a completed directory once the package finishes:
+
+- By default, setting `--incomplete` and `--completed` updates
+  `GeneralSettings.DefaultDownloadFolder` to `--incomplete` (skip with
+  `--keep-default`) and sets `GeneralSettings.CleanupAfterDownloadAction` to
+  `NEVER` (skip with `--keep-cleanup`) so completed entries remain in the
+  download list and metadata-based duplicate detection continues to work after
+  files are moved.
+- JDSH upserts a dedicated `ON_PACKAGE_FINISHED` Event Scripter entry named
+  `jdsh: move completed packages` without modifying any other user scripts, and
+  enables Event Scripter if it is installed but disabled. If Event Scripter is
+  not installed in JDownloader, the command fails before changing any setting.
+- When a finished package resides in `--incomplete` (or a subdirectory of it),
+  the script moves its directory (or finished files, when saved directly in
+  `--incomplete`) to `--completed` while preserving relative subdirectories,
+  skips conflicting destinations, and calls `downloadsV2/setDownloadDirectory`
+  so JDownloader updates its package destination metadata.
+- Packages containing archive links are skipped by default to avoid racing with
+  JDownloader's Archive Extractor; pass `--include-archives` to move them as
+  well.
+- Run `jd move-completed` without options (or with `--json`) to inspect the
+  current settings, and `jd move-completed --disable` to remove the JDSH-managed
+  script without touching other Event Scripter scripts.
 
 ### Browsing the download queue
 
