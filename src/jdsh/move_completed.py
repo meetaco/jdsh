@@ -402,7 +402,7 @@ def configure_move_completed(
     if scripts_entry is None:
         raise ServiceError(
             "JDownloader Event Scripter extension is not installed or unavailable; "
-            "install/enable Event Scripter in JDownloader before configuring move-completed"
+            "install/enable Event Scripter in JDownloader (jd extensions install eventscripter) before configuring move-completed"
         )
 
     existing_scripts = _extract_scripts(scripts_entry)

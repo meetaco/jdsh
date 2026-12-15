@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 import sys
 
-from . import accounts, arguments, config, doctor, move_completed, rendering, services, stats, tui, url_inputs, url_redaction, utils
+from . import accounts, arguments, config, doctor, extensions, move_completed, rendering, services, stats, tui, url_inputs, url_redaction, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -233,6 +233,18 @@ def cmd_accounts(device, args, *, console=None):
     rendering.render_accounts(items, console=console)
 
 
+def cmd_extensions(device, args, *, console=None):
+    if args.action == "install":
+        payload = extensions.install_extension(device, args.id, restart=getattr(args, "restart", False))
+    else:
+        payload = extensions.get_extension_status(device, args.id)
+
+    if getattr(args, "as_json", False):
+        rendering.render_json(payload)
+        return
+    rendering.render_extension(payload, console=console)
+
+
 def cmd_move_completed(device, args, *, console=None):
     if getattr(args, "disable", False):
         payload = move_completed.disable_move_completed(device)
@@ -319,6 +331,7 @@ def _main(argv, console=None):
         'replace': cmd_replace, 'start': cmd_simple,
         'stop': cmd_simple, 'pause': cmd_pause, 'clear': cmd_simple,
         'accounts': cmd_accounts,
+        'extensions': cmd_extensions,
         'enable': cmd_download_action, 'disable': cmd_download_action,
         'resume': cmd_download_action, 'force': cmd_download_action,
         'reset': cmd_download_setting, 'priority': cmd_download_setting,

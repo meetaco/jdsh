@@ -4,6 +4,7 @@ import argparse
 from typing import Sequence
 
 from .accounts import account_id
+from .extensions import extension_id
 from .grabber_view import AVAILABILITIES
 from .move_completed import validate_directory_pair
 from .queue_options import LINK_STATES, SORT_KEYS
@@ -176,6 +177,17 @@ def _build_parser_with_commands():
     p_move_completed.add_argument("--include-archives", action="store_true", help="Also move finished packages containing archives (may conflict with auto-extraction)")
     p_move_completed.add_argument("--json", action="store_true", dest="as_json", help="Print configuration status or result as JSON")
 
+    p_extensions = command(
+        "extensions",
+        "Check or request installation of a JDownloader extension (for example eventscripter).",
+        allow_abbrev=False,
+    )
+    p_extensions.add_argument("action", choices=("status", "install"), help="status: report whether it is installed; install: request installation")
+    p_extensions.add_argument("id", type=_value_type(extension_id), metavar="ID", help="Extension ID, for example eventscripter")
+    p_extensions.add_argument("--restart", action="store_true", help="With install: restart JDownloader to apply the install now (interrupts running downloads; requires --yes)")
+    p_extensions.add_argument("--yes", action="store_true", help="Acknowledge that --restart interrupts running downloads")
+    p_extensions.add_argument("--json", action="store_true", dest="as_json", help="Print the result as JSON")
+
     p_rep = command("replace", 'Add a replacement URL with autostart, then remove the original link.')
     p_rep.add_argument("uuid", type=_download_id, metavar="ID", help="Original download link ID shown by jd ls")
     p_rep.add_argument("url", metavar="URL", help="Replacement URL")
@@ -284,6 +296,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         parser.error("jd add requires at least one URL, --clipboard, or --file")
     if args.command == "accounts" and args.as_json and (args.refresh or args.enable or args.disable):
         commands["accounts"].error("--json cannot be combined with --refresh, --enable, or --disable")
+    if args.command == "extensions":
+        if args.restart and args.action != "install":
+            commands["extensions"].error("--restart is only valid with install")
+        if args.yes and not args.restart:
+            commands["extensions"].error("--yes is only valid with --restart")
+        if args.restart and not args.yes:
+            commands["extensions"].error("--restart interrupts running downloads; pass --yes to confirm")
     if args.command == "move-completed":
         has_inc = args.incomplete is not None
         has_comp = args.completed is not None
