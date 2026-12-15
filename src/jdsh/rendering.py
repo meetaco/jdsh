@@ -106,6 +106,7 @@ def print_help(*, console=None):
     add_cmd("priority", "<level> [<id>...] [--package <id>]", "Set selected link/package priorities")
     add_cmd("rename", "<name> --link <id> | --package <id>", "Rename one link or package")
     add_cmd("directory", "<path> --package <id>", "Change package download destination")
+    add_cmd("extensions", "status|install <id> [--restart --yes] [--json]", "Check or install a JDownloader extension")
     add_cmd("move-completed", "[--incomplete <dir> --completed <dir> | --disable] [--json]", "Configure automatic moving of finished packages")
     add_cmd("start", "", "Start/Resume downloads")
     add_cmd("stop", "", "Stop downloads")
@@ -495,6 +496,23 @@ def render_doctor(report, *, console=None):
     else:
         rows.append(("Connection", f"FAILED: {report.get('connectionError') or 'unknown error'}"))
 
+    _render_key_value_table(rows, console=console)
+
+
+def render_extension(payload, *, console=None):
+    action = payload.get("action")
+    rows = [("Extension", payload.get("id", "-"))]
+    if action == "already-installed":
+        rows.append(("Status", "INSTALLED (nothing to do)"))
+    elif action == "requested":
+        rows.append(("Status", "INSTALL REQUESTED (not installed yet)"))
+        ext_id = payload.get("id", "<id>")
+        rows.append(("Next", f"Apply it with 'jd extensions install {ext_id} --restart --yes' or restart JDownloader, then run 'jd extensions status {ext_id}'"))
+    elif action == "restarting":
+        rows.append(("Status", "INSTALL REQUESTED (JDownloader is restarting to apply it)"))
+        rows.append(("Next", f"Wait a few minutes, then run 'jd extensions status {payload.get('id', '<id>')}'"))
+    else:
+        rows.append(("Status", "INSTALLED" if payload.get("installed") else "NOT INSTALLED"))
     _render_key_value_table(rows, console=console)
 
 

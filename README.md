@@ -187,6 +187,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 │    priority                 <level> [<id>...] [--package <id>]   Set link/package priorities                                                                         │
 │    rename                   <name> --link <id> | --package <id>  Rename one link or package                                                                          │
 │    directory                <path> --package <id>                Change package download destination                                                                 │
+│    extensions               status|install <id> [--restart --yes] [--json]     Check or install a JDownloader extension                                              │
 │    move-completed           [--incomplete <dir> --completed <dir> | --disable] Configure auto-move of finished packages                                              │
 │    start                                             Start/Resume downloads                                                                                          │
 │    stop                                              Stop downloads                                                                                                  │
@@ -422,6 +423,43 @@ to a completed directory once the package finishes:
   current settings, and `jd move-completed --disable` to remove the JDSH-managed
   script without touching other Event Scripter scripts
   (`DefaultDownloadFolder` and `CleanupAfterDownloadAction` are left unchanged).
+
+### Installing JDownloader extensions (`extensions`)
+
+```bash
+jd extensions status eventscripter
+jd extensions install eventscripter
+jd extensions install eventscripter --restart --yes
+jd extensions status eventscripter --json
+```
+
+`extensions` checks or installs a JDownloader extension without the JDownloader
+GUI, which is useful on headless servers. `move-completed` needs the
+`eventscripter` extension, for example.
+
+- `status <id>` reports whether the extension is installed.
+- `install <id>` does nothing if the extension is already installed. Otherwise it
+  only **requests** the installation: JDownloader installs it on its next update
+  run, so the extension is not available immediately. The request itself does not
+  interrupt downloads.
+- `install <id> --restart --yes` also calls JDownloader's `restartAndUpdate` so
+  the update run happens now. This restarts JDownloader and **interrupts running
+  downloads**, so `--yes` is required. Wait a few minutes afterwards, then run
+  `jd extensions status <id>`.
+- JDownloader accepts install requests for unknown IDs without an error, and
+  JDSH cannot tell a typo from a real ID beforehand. IDs are short names such as
+  `eventscripter`; type them exactly. A typo with `--restart --yes` still
+  restarts JDownloader and interrupts downloads without installing anything. For
+  a new ID, run `install` first without `--restart`, then restart yourself or
+  re-run with `--restart --yes` once you are sure, and always confirm with
+  `jd extensions status <id>` afterwards.
+- If the restart request fails or the connection drops while JDownloader
+  restarts, the error says the install request was already accepted. Run
+  `jd extensions status <id>` before repeating `--restart`.
+- Extensions are downloaded through JDownloader's own updater from the
+  JDownloader update servers. JDSH does not verify or sandbox them; an installed
+  extension runs with JDownloader's permissions, so treat it like JDownloader
+  itself.
 
 ### Browsing the download queue
 
