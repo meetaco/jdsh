@@ -12,7 +12,8 @@ from jdsh.errors import ServiceError
 
 
 class FakeDevice:
-    def __init__(self, *, installed=False, install_result=True, installed_result=None):
+    def __init__(self, *, installed=False, install_result=True, installed_result=None, restart_error=None):
+        self.restart_error = restart_error
         self.installed = installed
         self.install_result = install_result
         self.installed_result = installed if installed_result is None else installed_result
@@ -25,6 +26,8 @@ class FakeDevice:
         if path == "/extensions/install":
             return self.install_result
         if path == "/update/restartAndUpdate":
+            if self.restart_error is not None:
+                raise self.restart_error
             return ""
         raise AssertionError(f"unexpected API call: {path}")
 
@@ -81,10 +84,31 @@ class ExtensionServiceTests(unittest.TestCase):
         device = FakeDevice(installed=False)
         payload = extensions.install_extension(device, "eventscripter", restart=True)
         self.assertEqual(payload["action"], "restarting")
+        self.assertFalse(payload["restartRequired"])
         self.assertEqual(
             device.paths(),
             ["/extensions/isInstalled", "/extensions/install", "/update/restartAndUpdate"],
         )
+
+    def test_restart_failure_reports_that_install_was_accepted(self):
+        device = FakeDevice(installed=False, restart_error=ConnectionError("connection reset"))
+        with self.assertRaises(ServiceError) as caught:
+            extensions.install_extension(device, "eventscripter", restart=True)
+        message = str(caught.exception)
+        self.assertIn("was accepted", message)
+        self.assertIn("connection reset", message)
+        self.assertIn("jd extensions status eventscripter", message)
+        self.assertIn("/extensions/install", device.paths())
+
+    def test_service_functions_validate_and_normalize_ids(self):
+        device = FakeDevice(installed=False)
+        extensions.install_extension(device, " eventscripter ")
+        self.assertEqual(device.requests[-1], ("/extensions/install", ["eventscripter"]))
+        for call in (extensions.get_extension_status, extensions.install_extension):
+            device = FakeDevice()
+            with self.subTest(call=call.__name__), self.assertRaises(ValueError):
+                call(device, '["eventscripter"]')
+            self.assertEqual(device.requests, [])
 
     def test_rejected_install_does_not_restart(self):
         device = FakeDevice(installed=False, install_result=False)
@@ -117,6 +141,9 @@ class ExtensionArgumentTests(unittest.TestCase):
     def test_restart_is_install_only(self):
         self.assert_rejected(["extensions", "status", "eventscripter", "--restart", "--yes"])
 
+    def test_abbreviated_flags_are_rejected(self):
+        self.assert_rejected(["extensions", "install", "eventscripter", "--rest", "--yes"])
+
     def test_rejects_unknown_action_and_bad_id(self):
         self.assert_rejected(["extensions", "remove", "eventscripter"])
         self.assert_rejected(["extensions", "install", '["eventscripter"]'])
@@ -130,13 +157,40 @@ class ExtensionCliTests(unittest.TestCase):
         return buffer.getvalue()
 
     def test_status_text_output(self):
-        self.assertIn("NOT INSTALLED", self.render(FakeDevice(installed=False), ["extensions", "status", "eventscripter"]))
-        self.assertIn("INSTALLED", self.render(FakeDevice(installed=True), ["extensions", "status", "eventscripter"]))
+        not_installed = self.render(FakeDevice(installed=False), ["extensions", "status", "eventscripter"])
+        self.assertIn("NOT INSTALLED", not_installed)
+        installed = self.render(FakeDevice(installed=True), ["extensions", "status", "eventscripter"])
+        self.assertIn("INSTALLED", installed)
+        self.assertNotIn("NOT INSTALLED", installed)
+
+    def test_status_json_output(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.cmd_extensions(
+                FakeDevice(installed=True),
+                arguments.parse_args(["extensions", "status", "eventscripter", "--json"]),
+            )
+        self.assertEqual(json.loads(out.getvalue()), {"id": "eventscripter", "installed": True})
+
+    def test_restarting_output_and_json_contract(self):
+        device = FakeDevice(installed=False)
+        text = self.render(device, ["extensions", "install", "eventscripter", "--restart", "--yes"])
+        self.assertIn("restarting", text)
+        self.assertIn("jd extensions status eventscripter", text)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.cmd_extensions(
+                FakeDevice(installed=False),
+                arguments.parse_args(["extensions", "install", "eventscripter", "--restart", "--yes", "--json"]),
+            )
+        self.assertEqual(json.loads(out.getvalue())["restartRequired"], False)
 
     def test_install_text_output_explains_next_step(self):
         text = self.render(FakeDevice(installed=False), ["extensions", "install", "eventscripter"])
         self.assertIn("INSTALL REQUESTED", text)
-        self.assertIn("--restart --yes", text)
+        self.assertIn("jd extensions install eventscripter --restart --yes", text)
+        self.assertIn("jd extensions status eventscripter", text)
+        self.assertNotIn(" ID ", text)
 
     def test_install_json_output(self):
         out = io.StringIO()

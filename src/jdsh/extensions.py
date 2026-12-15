@@ -23,6 +23,7 @@ def extension_id(value: Any) -> str:
 
 
 def _is_installed(device, ext_id: str) -> bool:
+    ext_id = extension_id(ext_id)
     result = device.action("/extensions/isInstalled", [ext_id])
     if not isinstance(result, bool):
         raise ServiceError(f"JDownloader returned an invalid install status for extension {ext_id!r}")
@@ -31,6 +32,7 @@ def _is_installed(device, ext_id: str) -> bool:
 
 def get_extension_status(device, ext_id: str) -> Dict[str, Any]:
     """Report whether one extension is installed."""
+    ext_id = extension_id(ext_id)
     return {"id": ext_id, "installed": _is_installed(device, ext_id)}
 
 
@@ -41,6 +43,7 @@ def install_extension(device, ext_id: str, *, restart: bool = False) -> Dict[str
     next update run, which ``update/restartAndUpdate`` triggers. The API accepts
     unknown IDs too, so callers should confirm with ``get_extension_status``.
     """
+    ext_id = extension_id(ext_id)
     if _is_installed(device, ext_id):
         return {"id": ext_id, "installed": True, "action": "already-installed", "restartRequired": False}
 
@@ -50,6 +53,16 @@ def install_extension(device, ext_id: str, *, restart: bool = False) -> Dict[str
 
     payload = {"id": ext_id, "installed": False, "action": "requested", "restartRequired": True}
     if restart:
-        device.action("/update/restartAndUpdate", [])
+        try:
+            device.action("/update/restartAndUpdate", [])
+        except Exception as error:
+            # The install request is already queued. JDownloader may drop the
+            # connection while restarting, so do not claim the whole command failed.
+            raise ServiceError(
+                f"Install request for extension {ext_id!r} was accepted, but the restart request failed or the "
+                f"connection dropped ({error}). JDownloader may be restarting; wait a few minutes, then run "
+                f"'jd extensions status {ext_id}'. Do not repeat --restart unless the extension is still missing."
+            ) from error
         payload["action"] = "restarting"
+        payload["restartRequired"] = False
     return payload

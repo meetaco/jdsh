@@ -446,8 +446,16 @@ GUI, which is useful on headless servers. `move-completed` needs the
   the update run happens now. This restarts JDownloader and **interrupts running
   downloads**, so `--yes` is required. Wait a few minutes afterwards, then run
   `jd extensions status <id>`.
-- JDownloader accepts install requests for unknown IDs without an error. Always
-  confirm with `jd extensions status <id>` afterwards.
+- JDownloader accepts install requests for unknown IDs without an error, and
+  JDSH cannot tell a typo from a real ID beforehand. IDs are short names such as
+  `eventscripter`; type them exactly. A typo with `--restart --yes` still
+  restarts JDownloader and interrupts downloads without installing anything. For
+  a new ID, run `install` first without `--restart`, then restart yourself or
+  re-run with `--restart --yes` once you are sure, and always confirm with
+  `jd extensions status <id>` afterwards.
+- If the restart request fails or the connection drops while JDownloader
+  restarts, the error says the install request was already accepted. Run
+  `jd extensions status <id>` before repeating `--restart`.
 - Extensions are downloaded through JDownloader's own updater from the
   JDownloader update servers. JDSH does not verify or sandbox them; an installed
   extension runs with JDownloader's permissions, so treat it like JDownloader

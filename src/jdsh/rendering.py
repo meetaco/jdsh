@@ -506,10 +506,11 @@ def render_extension(payload, *, console=None):
         rows.append(("Status", "INSTALLED (nothing to do)"))
     elif action == "requested":
         rows.append(("Status", "INSTALL REQUESTED (not installed yet)"))
-        rows.append(("Next", "Apply it with 'jd extensions install ID --restart --yes' or restart JDownloader, then run 'jd extensions status ID'"))
+        ext_id = payload.get("id", "<id>")
+        rows.append(("Next", f"Apply it with 'jd extensions install {ext_id} --restart --yes' or restart JDownloader, then run 'jd extensions status {ext_id}'"))
     elif action == "restarting":
         rows.append(("Status", "INSTALL REQUESTED (JDownloader is restarting to apply it)"))
-        rows.append(("Next", "Wait a few minutes, then run 'jd extensions status ID'"))
+        rows.append(("Next", f"Wait a few minutes, then run 'jd extensions status {payload.get('id', '<id>')}'"))
     else:
         rows.append(("Status", "INSTALLED" if payload.get("installed") else "NOT INSTALLED"))
     _render_key_value_table(rows, console=console)
