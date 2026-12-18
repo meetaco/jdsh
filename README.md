@@ -187,7 +187,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 │    priority                 <level> [<id>...] [--package <id>]   Set link/package priorities                                                                         │
 │    rename                   <name> --link <id> | --package <id>  Rename one link or package                                                                          │
 │    directory                <path> --package <id>                Change package download destination                                                                 │
-│    extensions               status|install <id> [--restart --yes] [--json]     Check or install a JDownloader extension                                              │
+│    extensions               status|install|enable|disable <id> [--restart --yes] [--json]  Check, install, enable or disable an extension                                │
 │    move-completed           [--incomplete <dir> --completed <dir> | --disable] Configure auto-move of finished packages                                              │
 │    start                                             Start/Resume downloads                                                                                          │
 │    stop                                              Stop downloads                                                                                                  │
@@ -430,6 +430,8 @@ to a completed directory once the package finishes:
 jd extensions status eventscripter
 jd extensions install eventscripter
 jd extensions install eventscripter --restart --yes
+jd extensions enable eventscripter
+jd extensions disable eventscripter
 jd extensions status eventscripter --json
 ```
 
@@ -437,7 +439,14 @@ jd extensions status eventscripter --json
 GUI, which is useful on headless servers. `move-completed` needs the
 `eventscripter` extension, for example.
 
-- `status <id>` reports whether the extension is installed.
+- `status <id>` reports whether the extension is installed and, if so, whether it
+  is enabled.
+- `enable <id>` / `disable <id>` switch an **installed** extension on or off and
+  read the state back to verify it. An extension that is installed but disabled
+  does nothing: for example Event Scripter scripts never run. `move-completed`
+  also falls back to this API (and enables Event Scripter) on JDownloader builds
+  that expose no `Enabled` config key. Restart JDownloader if the extension does
+  not run yet.
 - `install <id>` does nothing if the extension is already installed. Otherwise it
   only **requests** the installation: JDownloader installs it on its next update
   run, so the extension is not available immediately. The request itself does not

@@ -106,7 +106,7 @@ def print_help(*, console=None):
     add_cmd("priority", "<level> [<id>...] [--package <id>]", "Set selected link/package priorities")
     add_cmd("rename", "<name> --link <id> | --package <id>", "Rename one link or package")
     add_cmd("directory", "<path> --package <id>", "Change package download destination")
-    add_cmd("extensions", "status|install <id> [--restart --yes] [--json]", "Check or install a JDownloader extension")
+    add_cmd("extensions", "status|install|enable|disable <id> [--restart --yes] [--json]", "Check, install, enable or disable a JDownloader extension")
     add_cmd("move-completed", "[--incomplete <dir> --completed <dir> | --disable] [--json]", "Configure automatic moving of finished packages")
     add_cmd("start", "", "Start/Resume downloads")
     add_cmd("stop", "", "Stop downloads")
@@ -511,8 +511,21 @@ def render_extension(payload, *, console=None):
     elif action == "restarting":
         rows.append(("Status", "INSTALL REQUESTED (JDownloader is restarting to apply it)"))
         rows.append(("Next", f"Wait a few minutes, then run 'jd extensions status {payload.get('id', '<id>')}'"))
+    elif action == "pending":
+        want = "DISABLED" if payload.get("enabled") else "ENABLED"
+        rows.append(("Status", f"{want} REQUESTED (not applied yet)"))
+        ext_id = payload.get("id", "<id>")
+        rows.append(("Next", f"Restart JDownloader, then run 'jd extensions status {ext_id}'"))
+    elif action in ("enabled", "disabled", "unchanged"):
+        state = "ENABLED" if payload.get("enabled") else "DISABLED"
+        rows.append(("Status", f"{state} (nothing to do)" if action == "unchanged" else state))
+        if action == "enabled":
+            rows.append(("Note", "Restart JDownloader if the extension does not run yet"))
     else:
         rows.append(("Status", "INSTALLED" if payload.get("installed") else "NOT INSTALLED"))
+        if payload.get("installed") and "enabled" in payload:
+            enabled = payload["enabled"]
+            rows.append(("Enabled", "unknown" if enabled is None else ("yes" if enabled else "no")))
     _render_key_value_table(rows, console=console)
 
 
@@ -551,6 +564,8 @@ def render_move_completed(payload, *, console=None):
     else:
         es_status = "INSTALLED" if installed else "UNKNOWN"
     rows.append(("Event Scripter", es_status))
+    if installed and enabled is None:
+        rows.append(("Warning", "Event Scripter enabled state is unknown; run 'jd extensions status eventscripter'"))
 
     if payload.get("scriptName") and action != "disabled":
         rows.append(("Managed Script", payload["scriptName"]))

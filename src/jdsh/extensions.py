@@ -66,3 +66,62 @@ def install_extension(device, ext_id: str, *, restart: bool = False) -> Dict[str
         payload["action"] = "restarting"
         payload["restartRequired"] = False
     return payload
+
+
+def _api_extension_key(device, ext_id: str) -> str:
+    """Resolve the identifier ``/extensions/isEnabled`` and ``setEnabled`` expect.
+
+    ``install`` and ``isInstalled`` take the short ID (``eventscripter``), but the
+    enabled/setEnabled calls may be keyed by the extension's class name as listed
+    by ``/extensions/list`` (for example
+    ``org.jdownloader.extensions.eventscripter.EventScripterExtension``). Use the
+    listed ID when exactly one entry matches, otherwise fall back to the short ID.
+    """
+    try:
+        listed = device.action("/extensions/list", [{}])
+    except Exception:
+        return ext_id
+    if not isinstance(listed, list):
+        return ext_id
+    wanted = ext_id.casefold()
+    matches = []
+    for item in listed:
+        key = item.get("id") if isinstance(item, dict) else None
+        if isinstance(key, str) and (key.casefold() == wanted or wanted in key.casefold().split(".")):
+            matches.append(key)
+    return matches[0] if len(matches) == 1 else ext_id
+
+
+def get_extension_enabled(device, ext_id: str) -> bool:
+    """Report whether one installed extension is enabled (``/extensions/isEnabled``)."""
+    ext_id = extension_id(ext_id)
+    result = device.action("/extensions/isEnabled", [_api_extension_key(device, ext_id)])
+    if not isinstance(result, bool):
+        raise ServiceError(f"JDownloader returned an invalid enabled status for extension {ext_id!r}")
+    return result
+
+
+def set_extension_enabled(device, ext_id: str, enabled: bool) -> Dict[str, Any]:
+    """Enable or disable one installed extension.
+
+    The extension must already be installed (``jd extensions install``). The state
+    is read back afterwards. JDownloader may apply the change only after a restart,
+    so a state that has not changed yet is reported as ``pending`` with
+    ``restartRequired`` instead of being treated as a failure.
+    """
+    ext_id = extension_id(ext_id)
+    enabled = bool(enabled)
+    if not _is_installed(device, ext_id):
+        raise ServiceError(
+            f"Extension {ext_id!r} is not installed; run 'jd extensions install {ext_id}' first"
+        )
+    if get_extension_enabled(device, ext_id) == enabled:
+        return {"id": ext_id, "installed": True, "enabled": enabled, "action": "unchanged", "restartRequired": False}
+
+    device.action("/extensions/setEnabled", [_api_extension_key(device, ext_id), enabled])
+    if get_extension_enabled(device, ext_id) == enabled:
+        return {
+            "id": ext_id, "installed": True, "enabled": enabled,
+            "action": "enabled" if enabled else "disabled", "restartRequired": False,
+        }
+    return {"id": ext_id, "installed": True, "enabled": not enabled, "action": "pending", "restartRequired": True}

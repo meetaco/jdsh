@@ -236,8 +236,16 @@ def cmd_accounts(device, args, *, console=None):
 def cmd_extensions(device, args, *, console=None):
     if args.action == "install":
         payload = extensions.install_extension(device, args.id, restart=getattr(args, "restart", False))
+    elif args.action in ("enable", "disable"):
+        payload = extensions.set_extension_enabled(device, args.id, args.action == "enable")
     else:
         payload = extensions.get_extension_status(device, args.id)
+        payload["enabled"] = None
+        if payload["installed"]:
+            try:
+                payload["enabled"] = extensions.get_extension_enabled(device, args.id)
+            except Exception:
+                payload["enabled"] = None  # unknown: do not fail the install check
 
     if getattr(args, "as_json", False):
         rendering.render_json(payload)
