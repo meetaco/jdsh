@@ -511,6 +511,11 @@ def render_extension(payload, *, console=None):
     elif action == "restarting":
         rows.append(("Status", "INSTALL REQUESTED (JDownloader is restarting to apply it)"))
         rows.append(("Next", f"Wait a few minutes, then run 'jd extensions status {payload.get('id', '<id>')}'"))
+    elif action == "pending":
+        want = "DISABLED" if payload.get("enabled") else "ENABLED"
+        rows.append(("Status", f"{want} REQUESTED (not applied yet)"))
+        ext_id = payload.get("id", "<id>")
+        rows.append(("Next", f"Restart JDownloader, then run 'jd extensions status {ext_id}'"))
     elif action in ("enabled", "disabled", "unchanged"):
         state = "ENABLED" if payload.get("enabled") else "DISABLED"
         rows.append(("Status", f"{state} (nothing to do)" if action == "unchanged" else state))
@@ -519,7 +524,8 @@ def render_extension(payload, *, console=None):
     else:
         rows.append(("Status", "INSTALLED" if payload.get("installed") else "NOT INSTALLED"))
         if payload.get("installed") and "enabled" in payload:
-            rows.append(("Enabled", "yes" if payload["enabled"] else "no"))
+            enabled = payload["enabled"]
+            rows.append(("Enabled", "unknown" if enabled is None else ("yes" if enabled else "no")))
     _render_key_value_table(rows, console=console)
 
 
@@ -558,6 +564,8 @@ def render_move_completed(payload, *, console=None):
     else:
         es_status = "INSTALLED" if installed else "UNKNOWN"
     rows.append(("Event Scripter", es_status))
+    if installed and enabled is None:
+        rows.append(("Warning", "Event Scripter enabled state is unknown; run 'jd extensions status eventscripter'"))
 
     if payload.get("scriptName") and action != "disabled":
         rows.append(("Managed Script", payload["scriptName"]))

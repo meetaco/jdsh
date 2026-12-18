@@ -486,21 +486,23 @@ def configure_move_completed(
 
     # Builds without an ``Enabled`` config key: use the extensions API instead.
     # The config writes above are already applied and idempotent, so a failure
-    # here is reported with the command that finishes the job.
+    # here is reported with the command that finishes the job. An unknown state
+    # (``None``) is also acted on, so it cannot silently stay disabled.
     es_enabled_after: Optional[bool] = True if enabled_entry is not None else None
     if enabled_entry is None:
         es_was_enabled = _extension_enabled_fallback(device)
         es_enabled_after = es_was_enabled
-        if es_was_enabled is False:
+        if es_was_enabled is not True:
             try:
-                extensions.set_extension_enabled(device, EVENT_SCRIPTER_EXTENSION_ID, True)
+                outcome = extensions.set_extension_enabled(device, EVENT_SCRIPTER_EXTENSION_ID, True)
             except Exception as error:
                 raise ServiceError(
                     f"Move-completed settings were applied, but Event Scripter could not be enabled ({error}). "
                     f"Run 'jd extensions enable {EVENT_SCRIPTER_EXTENSION_ID}' and restart JDownloader."
                 ) from error
-            es_enabled_after = True
-            enable_es_changed = True
+            es_enabled_after = True if outcome["action"] in ("enabled", "unchanged") else None
+            enable_es_changed = outcome["action"] in ("enabled", "pending")
+            es_was_enabled = False if enable_es_changed else es_was_enabled
 
     return {
         "action": "configured",

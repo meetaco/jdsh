@@ -14,6 +14,8 @@ from jdsh.errors import ServiceError
 
 
 class FakeConfigDevice:
+    CLASS_ID = "org.jdownloader.extensions.eventscripter.EventScripterExtension"
+
     def __init__(
         self,
         *,
@@ -85,11 +87,17 @@ class FakeConfigDevice:
                     entry["value"] = value
                     return True
             return False
-        if endpoint == "/extensions/isEnabled" and self.ext_enabled is not None:
-            return self.ext_enabled
+        if endpoint.startswith("/extensions/") and self.ext_enabled is None:
+            raise ServiceError("extensions API unavailable")
+        if endpoint == "/extensions/list":
+            return [{"id": self.CLASS_ID}]
+        if endpoint == "/extensions/isEnabled":
+            return self.ext_enabled if params == [self.CLASS_ID] else False
         if endpoint == "/extensions/isInstalled":
             return True
-        if endpoint == "/extensions/setEnabled" and self.ext_enabled is not None:
+        if endpoint == "/extensions/setEnabled":
+            if params[0] != self.CLASS_ID:
+                raise ServiceError("unknown extension")
             self.ext_enabled = bool(params[1])
             return None
         raise AssertionError(f"Unexpected endpoint: {endpoint}")
@@ -102,6 +110,14 @@ class ExtensionApiFallbackTests(unittest.TestCase):
         device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=False)
         status = move_completed.get_move_completed_status(device)
         self.assertIs(status["eventScripterEnabled"], False)
+
+    def test_configure_wraps_enable_failure_after_settings_are_applied(self):
+        device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=None)
+        with self.assertRaises(ServiceError) as caught:
+            move_completed.configure_move_completed(device, "/downloads/inc", "/downloads/done")
+        message = str(caught.exception)
+        self.assertIn("settings were applied", message)
+        self.assertIn("jd extensions enable eventscripter", message)
 
     def test_status_is_unknown_when_extensions_api_fails(self):
         device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=None)
