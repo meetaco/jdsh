@@ -23,11 +23,14 @@ class FakeConfigDevice:
         es_enabled=False,
         scripts=None,
         reject_key=None,
+        es_has_enabled_key=True,
+        ext_enabled=None,
         general_storage="cfg/org.jdownloader.settings.GeneralSettings",
         es_storage="cfg/org.jdownloader.extensions.eventscripter.EventScripterExtension",
     ):
         self.requests = []
         self.reject_key = reject_key
+        self.ext_enabled = ext_enabled
         self.general = [
             {
                 "interfaceName": move_completed.GENERAL_SETTINGS_INTERFACE,
@@ -59,6 +62,8 @@ class FakeConfigDevice:
             ]
         else:
             self.eventscripter = []
+        if not es_has_enabled_key:
+            self.eventscripter = [e for e in self.eventscripter if e["key"] != "Enabled"]
 
     def action(self, endpoint, params):
         self.requests.append((endpoint, params))
@@ -80,7 +85,41 @@ class FakeConfigDevice:
                     entry["value"] = value
                     return True
             return False
+        if endpoint == "/extensions/isEnabled" and self.ext_enabled is not None:
+            return self.ext_enabled
+        if endpoint == "/extensions/isInstalled":
+            return True
+        if endpoint == "/extensions/setEnabled" and self.ext_enabled is not None:
+            self.ext_enabled = bool(params[1])
+            return None
         raise AssertionError(f"Unexpected endpoint: {endpoint}")
+
+
+class ExtensionApiFallbackTests(unittest.TestCase):
+    """Builds that expose no Enabled config key must use /extensions/*."""
+
+    def test_status_reads_enabled_from_extensions_api(self):
+        device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=False)
+        status = move_completed.get_move_completed_status(device)
+        self.assertIs(status["eventScripterEnabled"], False)
+
+    def test_status_is_unknown_when_extensions_api_fails(self):
+        device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=None)
+        status = move_completed.get_move_completed_status(device)
+        self.assertIsNone(status["eventScripterEnabled"])
+
+    def test_configure_enables_disabled_extension_through_extensions_api(self):
+        device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=False)
+        payload = move_completed.configure_move_completed(device, "/downloads/inc", "/downloads/done")
+        self.assertTrue(device.ext_enabled)
+        self.assertIs(payload["eventScripterEnabled"], True)
+        self.assertTrue(payload["restartRecommended"])
+
+    def test_configure_leaves_enabled_extension_alone(self):
+        device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=True)
+        payload = move_completed.configure_move_completed(device, "/downloads/inc", "/downloads/done")
+        self.assertNotIn("/extensions/setEnabled", [path for path, _ in device.requests])
+        self.assertFalse(payload["restartRecommended"])
 
 
 class MoveCompletedTests(unittest.TestCase):

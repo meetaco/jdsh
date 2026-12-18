@@ -66,3 +66,36 @@ def install_extension(device, ext_id: str, *, restart: bool = False) -> Dict[str
         payload["action"] = "restarting"
         payload["restartRequired"] = False
     return payload
+
+
+def get_extension_enabled(device, ext_id: str) -> bool:
+    """Report whether one installed extension is enabled (``/extensions/isEnabled``)."""
+    ext_id = extension_id(ext_id)
+    result = device.action("/extensions/isEnabled", [ext_id])
+    if not isinstance(result, bool):
+        raise ServiceError(f"JDownloader returned an invalid enabled status for extension {ext_id!r}")
+    return result
+
+
+def set_extension_enabled(device, ext_id: str, enabled: bool) -> Dict[str, Any]:
+    """Enable or disable one installed extension and verify the result.
+
+    The extension must already be installed (``jd extensions install``). The
+    state is read back afterwards because JDownloader's reply to ``setEnabled``
+    does not say whether the change took effect.
+    """
+    ext_id = extension_id(ext_id)
+    if not _is_installed(device, ext_id):
+        raise ServiceError(
+            f"Extension {ext_id!r} is not installed; run 'jd extensions install {ext_id}' first"
+        )
+    if get_extension_enabled(device, ext_id) is enabled:
+        return {"id": ext_id, "installed": True, "enabled": enabled, "action": "unchanged"}
+
+    device.action("/extensions/setEnabled", [ext_id, enabled])
+    if get_extension_enabled(device, ext_id) is not enabled:
+        raise ServiceError(
+            f"JDownloader did not {'enable' if enabled else 'disable'} extension {ext_id!r}; "
+            "check the JDownloader logs"
+        )
+    return {"id": ext_id, "installed": True, "enabled": enabled, "action": "enabled" if enabled else "disabled"}

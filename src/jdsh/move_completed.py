@@ -5,6 +5,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any, Dict, List, Optional, Tuple
 
 from .download_values import directory_value
+from . import extensions
 from .errors import ServiceError
 
 GENERAL_SETTINGS_INTERFACE = "org.jdownloader.settings.GeneralSettings"
@@ -21,6 +22,7 @@ MANAGED_SCRIPT_NAME = "jdsh: move completed packages"
 MANAGED_SCRIPT_MARKER = "// jdsh-managed: move-completed"
 CONFIG_COMMENT_PREFIX = "// jdsh-move-completed-config: "
 EVENT_TRIGGER_PACKAGE_FINISHED = "ON_PACKAGE_FINISHED"
+EVENT_SCRIPTER_EXTENSION_ID = "eventscripter"
 
 
 def _is_windows_path(path: str) -> bool:
@@ -327,6 +329,19 @@ def _extract_scripts(entry: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [dict(item) if isinstance(item, dict) else item for item in value]
 
 
+def _extension_enabled_fallback(device) -> Optional[bool]:
+    """Read the Event Scripter enabled flag from the extensions API.
+
+    Some JDownloader builds do not expose an ``Enabled`` config key for the
+    extension, so the config query cannot tell whether it is switched on. Return
+    ``None`` when the extensions API cannot answer either.
+    """
+    try:
+        return extensions.get_extension_enabled(device, EVENT_SCRIPTER_EXTENSION_ID)
+    except Exception:
+        return None
+
+
 def get_move_completed_status(device) -> Dict[str, Any]:
     """Read current GeneralSettings and JDSH-managed Event Scripter move rule."""
     general_entries = _query_config_entries(device, GENERAL_SETTINGS_INTERFACE, include_extensions=False)
@@ -339,6 +354,8 @@ def get_move_completed_status(device) -> Dict[str, Any]:
 
     event_scripter_installed = scripts_entry is not None
     event_scripter_enabled = bool(enabled_entry.get("value")) if enabled_entry is not None else None
+    if enabled_entry is None and event_scripter_installed:
+        event_scripter_enabled = _extension_enabled_fallback(device)
 
     managed_entry = None
     if scripts_entry is not None:
@@ -467,6 +484,24 @@ def configure_move_completed(
                 pass
         raise
 
+    # Builds without an ``Enabled`` config key: use the extensions API instead.
+    # The config writes above are already applied and idempotent, so a failure
+    # here is reported with the command that finishes the job.
+    es_enabled_after: Optional[bool] = True if enabled_entry is not None else None
+    if enabled_entry is None:
+        es_was_enabled = _extension_enabled_fallback(device)
+        es_enabled_after = es_was_enabled
+        if es_was_enabled is False:
+            try:
+                extensions.set_extension_enabled(device, EVENT_SCRIPTER_EXTENSION_ID, True)
+            except Exception as error:
+                raise ServiceError(
+                    f"Move-completed settings were applied, but Event Scripter could not be enabled ({error}). "
+                    f"Run 'jd extensions enable {EVENT_SCRIPTER_EXTENSION_ID}' and restart JDownloader."
+                ) from error
+            es_enabled_after = True
+            enable_es_changed = True
+
     return {
         "action": "configured",
         "configured": True,
@@ -483,7 +518,7 @@ def configure_move_completed(
         ),
         "cleanupAfterDownloadUpdated": bool(preserve_history),
         "eventScripterInstalled": True,
-        "eventScripterEnabled": True if enabled_entry is not None else None,
+        "eventScripterEnabled": es_enabled_after,
         "restartRecommended": bool(enable_es_changed and es_was_enabled is False),
         "scriptName": MANAGED_SCRIPT_NAME,
     }

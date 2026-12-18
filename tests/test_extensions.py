@@ -23,6 +23,8 @@ class FakeDevice:
         self.requests.append((path, params))
         if path == "/extensions/isInstalled":
             return self.installed_result
+        if path == "/extensions/isEnabled":
+            return True
         if path == "/extensions/install":
             return self.install_result
         if path == "/update/restartAndUpdate":
@@ -117,6 +119,52 @@ class ExtensionServiceTests(unittest.TestCase):
         self.assertNotIn("/update/restartAndUpdate", device.paths())
 
 
+class EnableExtensionTests(unittest.TestCase):
+    class Device:
+        def __init__(self, *, installed=True, enabled=False, stuck=False):
+            self.installed, self.enabled, self.stuck = installed, enabled, stuck
+            self.requests = []
+
+        def action(self, path, params=None):
+            self.requests.append((path, params))
+            if path == "/extensions/isInstalled":
+                return self.installed
+            if path == "/extensions/isEnabled":
+                return self.enabled
+            if path == "/extensions/setEnabled":
+                if not self.stuck:
+                    self.enabled = params[1]
+                return None
+            raise AssertionError(path)
+
+    def test_enable_sets_and_verifies(self):
+        device = self.Device(enabled=False)
+        payload = extensions.set_extension_enabled(device, "eventscripter", True)
+        self.assertEqual(payload["action"], "enabled")
+        self.assertIn(("/extensions/setEnabled", ["eventscripter", True]), device.requests)
+
+    def test_enable_is_idempotent(self):
+        device = self.Device(enabled=True)
+        payload = extensions.set_extension_enabled(device, "eventscripter", True)
+        self.assertEqual(payload["action"], "unchanged")
+        self.assertNotIn("/extensions/setEnabled", [p for p, _ in device.requests])
+
+    def test_enable_fails_when_state_does_not_change(self):
+        with self.assertRaises(ServiceError):
+            extensions.set_extension_enabled(self.Device(enabled=False, stuck=True), "eventscripter", True)
+
+    def test_enable_requires_installed_extension(self):
+        device = self.Device(installed=False)
+        with self.assertRaises(ServiceError) as caught:
+            extensions.set_extension_enabled(device, "eventscripter", True)
+        self.assertIn("jd extensions install eventscripter", str(caught.exception))
+
+    def test_parses_enable_and_disable(self):
+        for action in ("enable", "disable"):
+            args = arguments.parse_args(["extensions", action, "eventscripter"])
+            self.assertEqual(args.action, action)
+
+
 class ExtensionArgumentTests(unittest.TestCase):
     def parse(self, argv):
         return arguments.parse_args(argv)
@@ -170,7 +218,7 @@ class ExtensionCliTests(unittest.TestCase):
                 FakeDevice(installed=True),
                 arguments.parse_args(["extensions", "status", "eventscripter", "--json"]),
             )
-        self.assertEqual(json.loads(out.getvalue()), {"id": "eventscripter", "installed": True})
+        self.assertEqual(json.loads(out.getvalue()), {"id": "eventscripter", "installed": True, "enabled": True})
 
     def test_restarting_output_and_json_contract(self):
         device = FakeDevice(installed=False)

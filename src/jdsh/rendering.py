@@ -106,7 +106,7 @@ def print_help(*, console=None):
     add_cmd("priority", "<level> [<id>...] [--package <id>]", "Set selected link/package priorities")
     add_cmd("rename", "<name> --link <id> | --package <id>", "Rename one link or package")
     add_cmd("directory", "<path> --package <id>", "Change package download destination")
-    add_cmd("extensions", "status|install <id> [--restart --yes] [--json]", "Check or install a JDownloader extension")
+    add_cmd("extensions", "status|install|enable|disable <id> [--restart --yes] [--json]", "Check, install, enable or disable a JDownloader extension")
     add_cmd("move-completed", "[--incomplete <dir> --completed <dir> | --disable] [--json]", "Configure automatic moving of finished packages")
     add_cmd("start", "", "Start/Resume downloads")
     add_cmd("stop", "", "Stop downloads")
@@ -511,8 +511,15 @@ def render_extension(payload, *, console=None):
     elif action == "restarting":
         rows.append(("Status", "INSTALL REQUESTED (JDownloader is restarting to apply it)"))
         rows.append(("Next", f"Wait a few minutes, then run 'jd extensions status {payload.get('id', '<id>')}'"))
+    elif action in ("enabled", "disabled", "unchanged"):
+        state = "ENABLED" if payload.get("enabled") else "DISABLED"
+        rows.append(("Status", f"{state} (nothing to do)" if action == "unchanged" else state))
+        if action == "enabled":
+            rows.append(("Note", "Restart JDownloader if the extension does not run yet"))
     else:
         rows.append(("Status", "INSTALLED" if payload.get("installed") else "NOT INSTALLED"))
+        if payload.get("installed") and "enabled" in payload:
+            rows.append(("Enabled", "yes" if payload["enabled"] else "no"))
     _render_key_value_table(rows, console=console)
 
 

@@ -182,7 +182,7 @@ def _build_parser_with_commands():
         "Check or request installation of a JDownloader extension (for example eventscripter).",
         allow_abbrev=False,
     )
-    p_extensions.add_argument("action", choices=("status", "install"), help="status: report whether it is installed; install: request installation")
+    p_extensions.add_argument("action", choices=("status", "install", "enable", "disable"), help="status: report install/enabled state; install: request installation; enable/disable: turn an installed extension on or off")
     p_extensions.add_argument("id", type=_value_type(extension_id), metavar="ID", help="Exact extension ID, for example eventscripter (JDownloader accepts unknown IDs, so check typos)")
     p_extensions.add_argument("--restart", action="store_true", help="With install: restart JDownloader to apply the install now (interrupts running downloads; requires --yes)")
     p_extensions.add_argument("--yes", action="store_true", help="Acknowledge that --restart interrupts running downloads")
