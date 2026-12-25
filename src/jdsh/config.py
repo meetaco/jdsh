@@ -52,6 +52,7 @@ class Settings:
     port: int = 3128
     refresh_rate: float = 1.0
     allow_insecure_remote: bool = False
+    timeout: float = 3.0
 
     def __post_init__(self):
         if not self.host.strip():
@@ -62,6 +63,8 @@ class Settings:
             raise ConfigError("REFRESH_RATE must be a finite positive number")
         if not isinstance(self.allow_insecure_remote, bool):
             raise ConfigError("ALLOW_INSECURE_REMOTE must be a boolean")
+        if not math.isfinite(self.timeout) or self.timeout <= 0:
+            raise ConfigError("TIMEOUT must be a finite positive number")
 
 
 def load_settings_with_source(path: Optional[Path] = None) -> Tuple[Settings, Optional[Path]]:
@@ -97,6 +100,7 @@ def load_settings_with_source(path: Optional[Path] = None) -> Tuple[Settings, Op
                     allow_insecure_remote=parser.getboolean(
                         "settings", "allow_insecure_remote", fallback=False
                     ),
+                    timeout=parser.getfloat("settings", "timeout", fallback=3.0),
                 ),
                 candidate,
             )

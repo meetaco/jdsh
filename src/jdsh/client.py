@@ -159,7 +159,9 @@ class JDClient:
                 f"to explicitly opt in."
             )
         try:
-            if not self.api.direct_connect(self.settings.host, self.settings.port):
+            if not self.api.direct_connect(
+                self.settings.host, self.settings.port, timeout=self.settings.timeout
+            ):
                 raise ConnectionError("direct connection was not established")
             self.device = self.api.get_device()
             return self.device

@@ -48,6 +48,7 @@ def run_doctor(*, client_factory=JDClient, settings_path: Optional[Path] = None)
         "port": settings.port,
         "refreshRate": settings.refresh_rate,
         "allowInsecureRemote": settings.allow_insecure_remote,
+        "timeout": settings.timeout,
         "isLoopback": config.is_loopback_host(settings.host),
     }
 

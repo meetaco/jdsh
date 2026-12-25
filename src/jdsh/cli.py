@@ -167,7 +167,12 @@ def cmd_download_setting(device, args, *, console=None):
 
 def cmd_replace(device, args, *, console=None):
     print("Checking the replacement URL before removing the original...", file=sys.stderr)
-    services.replace_download(device, args.uuid, args.url)
+    try:
+        services.replace_download(device, args.uuid, args.url)
+    except KeyboardInterrupt:
+        print("Replace interrupted. The original and the replacement may be in "
+              "'jd grabber' or 'jd ls'; inspect both before retrying.", file=sys.stderr)
+        raise
     rendering.render_message("Replacement is online and queued; original queue entry removed.", console=console)
 
 
@@ -326,7 +331,12 @@ def _debug_logging():
 
 def main(argv=None, *, console=None):
     with _debug_logging():
-        _execute(_main, sys.argv[1:] if argv is None else list(argv), console)
+        try:
+            _execute(_main, sys.argv[1:] if argv is None else list(argv), console)
+        except KeyboardInterrupt as e:
+            logging.getLogger(__name__).debug("Command interrupted", exc_info=True)
+            print("Interrupted. Requests already sent to JDownloader are not undone.", file=sys.stderr)
+            raise SystemExit(130) from e
 
 
 if __name__ == "__main__":

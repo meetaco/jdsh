@@ -141,6 +141,10 @@ range, and the selected ID are shown so selection remains identifiable.
 | Tab | Switch between Running and Enabled Unfinished |
 | Page Up / Page Down | Move by the active pane's visible row count |
 | Home / End | Select the first / last row |
+| `e` | Enable or disable the selected link |
+| `r` | Request resume for the selected link |
+| `f` | Request a forced download of the selected link |
+| `c` | Re-check availability of the selected link |
 | `s` | Start/stop the global controller, as before |
 | Ctrl+C | Quit and restore terminal settings |
 
@@ -158,11 +162,14 @@ Terminals below 18 rows show guidance without changing viewport offsets.
 Standalone Esc is ignored; incomplete escape sequences expire after 150 ms.
 
 This is single-row navigation. The dashboard still shows running links and
-enabled unfinished links; finished/disabled links remain outside these views.
-Navigation itself performs no API requests or mutations and does not alter the
-refresh schedule. `s` controls the global controller regardless of the selected
-row. Search, details, package selection and individual row actions will follow
-in separate PRs. Linux/macOS ANSI keys and Windows extended keys are decoded;
+enabled unfinished links; finished/disabled links remain outside these views,
+so a link disabled with `e` leaves the queue pane (use `jd enable <id>` to
+restore it). Navigation itself performs no API requests or mutations and does
+not alter the refresh schedule. `e`, `r`, `f` and `c` act on the selected link
+without confirmation; they are ignored while details or search input are open or
+status polling has failed. `s` controls the global controller regardless of the
+selected row. Package selection and multiple selection are not available.
+Linux/macOS ANSI keys and Windows extended keys are decoded;
 Windows input is covered by simulated tests, not a live Windows terminal run.
 
 ### Commands Overview
@@ -568,7 +575,8 @@ sizes and speeds). Finished links are excluded from running/enabled-unfinished s
 ## Errors
 
 Command failures are written to stderr and exit with status 1; argument errors
-exit with status 2. Diagnostic JSON is written only on success. The TUI shows
+exit with status 2; Ctrl+C during a command exits with status 130 and does not
+undo requests already sent to JDownloader. Diagnostic JSON is written only on success. The TUI shows
 polling/operation failures and keeps polling so it can recover. If `replace`
 removes the original link but cannot add its replacement, it reports that partial
 result and asks you to add the replacement URL again.
@@ -602,7 +610,8 @@ files use defaults, while unreadable or invalid files report an error. Existing
 files must contain a `[settings]` section; empty files and misspelled sections are
 errors. An empty `[settings]` section uses defaults and still takes precedence
 over `jdsh.config`. Settings are loaded at startup rather than import time. `HOST` must be nonempty, `PORT`
-must be between 1 and 65535, and `REFRESH_RATE` must be finite and positive. TUI polling has a minimum interval of 0.1
+must be between 1 and 65535, and `REFRESH_RATE` and `TIMEOUT` must be finite and positive.
+Raise `TIMEOUT` if requests fail on a large queue or a slow tunnel. TUI polling has a minimum interval of 0.1
 seconds.
 Because JDownloader's deprecated local API uses unencrypted, unauthenticated HTTP,
 JDSH refuses non-loopback `HOST` values by default. Use SSH port forwarding to
@@ -620,6 +629,9 @@ are connecting over a trusted private network/VPN.
 
 # allow plaintext, unauthenticated connection to a non-loopback HOST (default: false)
 # ALLOW_INSECURE_REMOTE = false
+
+# seconds to wait for each JDownloader API request (default: 3.0)
+# TIMEOUT = 3.0
 ```
 
 ---

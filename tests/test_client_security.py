@@ -17,7 +17,7 @@ class ClientSecurityTests(unittest.TestCase):
 
                 client = JDClient(config.Settings(host=host, port=3128), api=api)
                 self.assertIs(client.connect(), device)
-                api.direct_connect.assert_called_once_with(host, 3128)
+                api.direct_connect.assert_called_once_with(host, 3128, timeout=3.0)
 
     def test_connect_rejects_non_loopback_host_without_opt_in(self):
         for host in ("192.168.1.20", "example.org", "0.0.0.0", "10.0.0.2", "::1%20@192.168.1.20", "::1%lo"):
@@ -54,7 +54,7 @@ class ClientSecurityTests(unittest.TestCase):
         settings = config.Settings(host="10.0.0.2", port=3128, allow_insecure_remote=True)
         client = JDClient(settings, api=api)
         self.assertIs(client.connect(), device)
-        api.direct_connect.assert_called_once_with("10.0.0.2", 3128)
+        api.direct_connect.assert_called_once_with("10.0.0.2", 3128, timeout=3.0)
 
 
 if __name__ == "__main__":

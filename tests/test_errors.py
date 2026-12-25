@@ -14,7 +14,7 @@ class ClientErrorTests(unittest.TestCase):
         api = MagicMock()
         client = JDClient(config.Settings('jd.local', 1234, allow_insecure_remote=True), api=api)
         self.assertIs(client.connect(), api.get_device.return_value)
-        api.direct_connect.assert_called_once_with('jd.local', 1234)
+        api.direct_connect.assert_called_once_with('jd.local', 1234, timeout=3.0)
 
     def test_connection_failure_raises_without_output_or_exit(self):
         for failure in (False, RuntimeError('network down')):
