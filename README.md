@@ -163,41 +163,44 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 ### Commands Overview
 
 ```bash
-╭─ JDSH        ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│                                                                                                                                                                      │
-│    Dashboard                                                                                                                                                         │
-│    jd                                                Launch the Interactive TUI                                                                                      │
-│    status                                            Show a static snapshot of the queue                                                                             │
-│                                                                                                                                                                      │
-│    Queue Management                                                                                                                                                  │
-│    list (ls)                [-d]                     List active downloads                                                                                           │
-│    show                     <id> [--json]            Show raw link, package, and URL details                                                                         │
-│    why                      <id> [--json]            Explain why a download is not progressing                                                                       │
-│    check                    <id> [--force] | --all [--json] Refresh availability; --force resumes and forces an idle online link                                         │
-│    grabber                  [-d] [--json] [filters]               Inspect pending links; see jd grabber --help                                                       │
-│    add                      [<url>...] [--clipboard] [-f <path>] Add links to LinkGrabber                                                                            │
-│    confirm                  [IDs] [--package ID] | --all          Move selected entries; no IDs means all                                                            │
-│    remove (rm)              [<id>...] [--package <id>]   Remove selected links/packages from queue                                                                   │
-│                                                                                                                                                                      │
-│    Controls                                                                                                                                                          │
-│    enable / disable         [<id>...] [--package <id>]   Enable/disable selected downloads                                                                           │
-│    resume                   [<id>...] [--package <id>]   Request resume for selected downloads                                                                       │
-│    force                    [<id>...] [--package <id>]   Request forced download for selection                                                                       │
-│    reset                    [<id>...] [--package <id>] --yes     Reset selected downloads; can delete files                                                          │
-│    priority                 <level> [<id>...] [--package <id>]   Set link/package priorities                                                                         │
-│    rename                   <name> --link <id> | --package <id>  Rename one link or package                                                                          │
-│    directory                <path> --package <id>                Change package download destination                                                                 │
-│    extensions               status|install|enable|disable <id> [--restart --yes] [--json]  Check, install, enable or disable an extension                                │
-│    move-completed           [--incomplete <dir> --completed <dir> | --disable] Configure auto-move of finished packages                                              │
-│    start                                             Start/Resume downloads                                                                                          │
-│    stop                                              Stop downloads                                                                                                  │
-│    clear                                             Remove finished items from list                                                                                 │
-│    replace                  <uuid> <url>             Replace a dead link URL                                                                                         │
-│                                                                                                                                                                      │
-│    Utils                                                                                                                                                             │
-│    version                                           Show shell and core versions                                                                                    │
-│    help                                              Show this help message                                                                                          │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ JDSH ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                                                  │
+│    Dashboard                                                                                                                                                                     │
+│    jd                                                                                   Launch the Interactive TUI                                                               │
+│    status              [--json]                                                         Show a static snapshot of the queue                                                      │
+│                                                                                                                                                                                  │
+│    Queue Management                                                                                                                                                              │
+│    list (ls)           [-d] [--packages] [--json] [filters/sort]                        List downloads; use jd ls --help for search, filters, and sorting                        │
+│    show                <id> [--json]                                                    Show raw link, package, URL, and diagnosis details                                       │
+│    why                 <id> [--json]                                                    Explain why a download is not progressing                                                │
+│    check               <id> [--force] | --all [--json]                                  Refresh availability; --force resumes and forces an eligible link                        │
+│    grabber             [-d] [--json] [filters]                                          Inspect LinkGrabber; use jd grabber --help for name, host, package, and job filters      │
+│    add                 [<url>...] [--clipboard] [-f <path>]                             Add links to LinkGrabber (file: one URL per line)                                        │
+│    confirm             [<id>...] [--package <id>] | --all                               Move selected Grabber links/packages, or --all pending packages                          │
+│    remove (rm)         [<id>...] [--package <id>]                                       Remove selected links/packages from the queue                                            │
+│                                                                                                                                                                                  │
+│    Controls                                                                                                                                                                      │
+│    enable / disable    [<id>...] [--package <id>]                                       Enable/disable selected download links or packages                                       │
+│    resume              [<id>...] [--package <id>]                                       Request resume for selected links or packages                                            │
+│    force               [<id>...] [--package <id>]                                       Request forced download for selected links or packages                                   │
+│    reset               [<id>...] [--package <id>] --yes                                 Reset selected downloads (can delete files and discard progress)                         │
+│    priority            <level> [<id>...] [--package <id>]                               Set selected link/package priorities                                                     │
+│    rename              <name> --link <id> | --package <id>                              Rename one link or package                                                               │
+│    directory           <path> --package <id>                                            Change package download destination                                                      │
+│    extensions          status|install|enable|disable <id> [--restart --yes] [--json]    Check, install, enable or disable a JDownloader extension                                │
+│    move-completed      [--incomplete <dir> --completed <dir> | --disable] [--json]      Configure automatic moving of finished packages                                          │
+│    start                                                                                Start/Resume downloads                                                                   │
+│    stop                                                                                 Stop downloads                                                                           │
+│    pause               [on|off]                                                         Pause or unpause downloads (default: on)                                                 │
+│    clear                                                                                Remove finished items from list                                                          │
+│    accounts            [--json] | --refresh/--enable/--disable <id>...                  Inspect or manage hoster accounts                                                        │
+│    replace             <uuid> <url>                                                     Replace a dead link URL                                                                  │
+│                                                                                                                                                                                  │
+│    Utils                                                                                                                                                                         │
+│    doctor              [--json]                                                         Diagnose configuration and JDownloader connectivity                                      │
+│    version                                                                              Show shell and core versions                                                             │
+│    help                                                                                 Show this help message                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
   Usage: jd [COMMAND] [ARGS]...
 
@@ -318,11 +321,9 @@ same strict ASCII positive signed-64-bit format
 as download actions, and duplicates are submitted once per namespace. A package
 selection includes its children, including ones hidden by listing filters.
 LinkGrabber IDs belong to pending entries; use `jd grabber` rather than `jd ls` to find them.
-For compatibility, **bare `jd confirm` still moves all pending packages**;
-`--all` expresses that scope explicitly and cannot be combined with IDs.
-**Listing filters never limit a later confirm command.** In shell scripts, avoid
-`jd confirm $IDS` without first checking that `$IDS` is nonempty: an empty
-expansion invokes the legacy all-package operation.
+A bare `jd confirm` is rejected: pass link IDs, `--package ID`, or `--all`.
+`--all` selects all pending packages and cannot be combined with IDs.
+**Listing filters never limit a later confirm command.**
 
 Confirmation submits one move request without retry and reports submitted ID
 counts, not completed moves or affected links. Missing/stale IDs may be ignored
@@ -528,7 +529,7 @@ links are separate API reads, so names may be unavailable if the queue changes
 between them. `--packages` cannot be combined with `-d`/`--detail`; use detailed
 link output to inspect the raw fields.
 
-`jd confirm` moves **all** pending LinkGrabber packages to the download queue. It does not explicitly start the download controller; use `jd start` to start or resume it. If the controller is already running, newly moved links may begin downloading.
+`jd confirm --all` moves **all** pending LinkGrabber packages to the download queue. It does not explicitly start the download controller; use `jd start` to start or resume it. If the controller is already running, newly moved links may begin downloading.
 
 `jd show <id>` uses the numeric download-link ID shown by `jd ls`. It reports the raw download-link state, the parent package details when available, and separate `getDownloadUrls` responses for all five JDownloader URL display types: `CUSTOM`, `REFERRER`, `ORIGIN`, `CONTAINER`, and `CONTENT`. JDownloader selects only the first matching URL type within a single `getDownloadUrls` request, so JDSH queries each type separately. `--json` emits one object with `link`, `package`, and `downloadUrls`; the keys under `downloadUrls` are the requested URL types. If JDownloader's optional `UseUrlOrderForMyJD` setting is enabled, JDownloader may override the requested type with its configured URL order. The download-link password field is intentionally not requested by this diagnostic command.
 

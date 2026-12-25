@@ -74,10 +74,11 @@ def print_help(*, console=None):
     )
 
     # Command Table
-    table = Table(box=None, padding=(0, 2), show_header=False, expand=True)
-    table.add_column("Command", style="bold cyan", width=5)
-    table.add_column("Args", style="cyan", width=5)
-    table.add_column("Description", style="white")
+    table = Table(box=None, padding=(0, 2), show_header=False)
+    # No fixed widths: a narrow width truncates command names and arguments.
+    table.add_column("Command", style="bold cyan", overflow="fold")
+    table.add_column("Args", style="cyan", overflow="fold")
+    table.add_column("Description", style="white", overflow="fold")
 
     def add_cmd(name, args, desc):
         table.add_row(Text(name), Text(args), Text(desc))
