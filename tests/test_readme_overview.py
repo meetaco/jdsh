@@ -22,7 +22,10 @@ def _rows(panel):
 
 def _help_output(width):
     output = io.StringIO()
-    rendering.print_help(console=Console(file=output, width=width))
+    # Plain output regardless of FORCE_COLOR, TTY_COMPATIBLE or the platform.
+    rendering.print_help(console=Console(
+        file=output, width=width, color_system=None,
+        force_terminal=False, legacy_windows=False))
     return output.getvalue()
 
 
@@ -45,10 +48,18 @@ class CommandOverviewTests(unittest.TestCase):
                     for row in rows))
 
     def test_help_is_not_truncated_on_a_narrow_terminal(self):
-        self.assertNotIn("\u2026", _help_output(80))
+        for width in (80, 60):
+            with self.subTest(width=width):
+                self.assertNotIn("\u2026", _help_output(width))
+        words = {word for row in _rows(_help_output(80)) for word in row.split()}
+        _, commands = arguments._build_parser_with_commands()
+        for name in commands:
+            with self.subTest(command=name):
+                self.assertTrue({name, "(" + name + ")"} & words)
 
     def test_readme_overview_matches_help(self):
-        self.assertEqual(_rows(README.read_text(encoding="utf-8")), _help_rows())
+        section = README.read_text(encoding="utf-8").split("### Commands Overview", 1)[1]
+        self.assertEqual(_rows(section), _help_rows())
 
 
 if __name__ == "__main__":
