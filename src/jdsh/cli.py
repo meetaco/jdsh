@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import sys
 
-from . import accounts, arguments, captcha, config, doctor, extensions, move_completed, rendering, services, speed_limit, stats, tui, url_inputs, url_redaction, utils
+from . import accounts, arguments, captcha, config, connection_limits, doctor, extensions, move_completed, queue_editing, rendering, services, speed_limit, stats, tui, url_inputs, url_redaction, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -144,9 +144,13 @@ def _render_selection_request(action, selection, *, console=None):
 
 
 def cmd_download_action(device, args, *, console=None):
-    selection = services.apply_download_action(
-        device, args.command, args.uuids, args.package or (),
-    )
+    if getattr(args, "grabber", False):
+        selection = queue_editing.set_grabber_enabled(
+            device, args.command == "enable", args.uuids, args.package or ())
+    else:
+        selection = services.apply_download_action(
+            device, args.command, args.uuids, args.package or (),
+        )
     _render_selection_request(args.command, selection, console=console)
 
 
@@ -154,13 +158,15 @@ def cmd_download_setting(device, args, *, console=None):
     if args.command == "reset":
         selection = services.reset_downloads(device, args.uuids, args.package or (), confirmed=args.yes)
     elif args.command == "priority":
-        selection = services.set_download_priority(device, args.level, args.uuids, args.package or ())
+        selection = services.set_download_priority(device, args.level, args.uuids, args.package or (),
+                                                   grabber=args.grabber)
     elif args.command == "rename":
         selection = services.rename_download(device, args.name,
                                             [args.link] if args.link is not None else (),
-                                            [args.package] if args.package is not None else ())
+                                            [args.package] if args.package is not None else (),
+                                            grabber=args.grabber)
     elif args.command == "directory":
-        selection = services.set_download_directory(device, args.path, args.package)
+        selection = services.set_download_directory(device, args.path, args.package, grabber=args.grabber)
     else:
         raise JDShError(f"Unsupported download setting: {args.command}")
     _render_selection_request(args.command, selection, console=console)
@@ -227,6 +233,7 @@ def cmd_move_completed(device, args, *, console=None):
             set_default_folder=not args.keep_default,
             preserve_history=not args.keep_cleanup,
             include_archives=args.include_archives,
+            after_extraction=args.after_extraction,
         )
     else:
         payload = move_completed.get_move_completed_status(device)
@@ -243,7 +250,51 @@ def cmd_limit(device, args, *, console=None):
 
 
 def cmd_extraction(device, args, *, console=None):
-    _emit(args, services.extraction_queue(device), rendering.render_extraction, console=console)
+    if args.action == "start":
+        count = services.start_extraction(device, args.ids, args.package or ())
+        message = (f"Queued {_count_label(count, 'extraction job')}." if count
+                   else "No extraction was queued: no complete archive in the selection.")
+        rendering.render_message(message, console=console)
+    elif args.action == "cancel":
+        services.cancel_extraction(device, args.ids[0])
+        rendering.render_message("Cancelled the extraction.", console=console)
+    else:
+        _emit(args, services.extraction_queue(device), rendering.render_extraction, console=console)
+
+
+def cmd_unskip(device, args, *, console=None):
+    selection = queue_editing.unskip(device, args.uuids, args.package or ())
+    _render_selection_request("unskip", selection, console=console)
+
+
+def cmd_move(device, args, *, console=None):
+    if args.package:
+        moved = queue_editing.move_packages(device, args.package, after=args.after, grabber=args.grabber)
+        label = _count_label(len(moved), "package")
+    else:
+        moved = queue_editing.move_links(device, args.uuids, args.to, after=args.after, grabber=args.grabber)
+        label = _count_label(len(moved), "link")
+    rendering.render_message(f"Submitted move request for {label}.", console=console)
+
+
+def cmd_stopmark(device, args, *, console=None):
+    if args.clear:
+        queue_editing.clear_stop_mark(device)
+        rendering.render_message("Submitted stop mark removal.", console=console)
+    elif args.id is not None:
+        queue_editing.set_stop_mark(device, args.id)
+        rendering.render_message(f"Submitted stop mark on link {args.id}.", console=console)
+    else:
+        _emit(args, queue_editing.stop_mark(device), rendering.render_stop_mark, console=console)
+
+
+def cmd_connections(device, args, *, console=None):
+    changes = {"max_downloads": args.max_downloads, "per_host": args.per_host, "chunks": args.chunks}
+    if any(value is not None for value in changes.values()):
+        payload = connection_limits.set_connection_limits(device, **changes)
+    else:
+        payload = connection_limits.get_connection_limits(device)
+    _emit(args, payload, rendering.render_connections, console=console)
 
 
 def cmd_captcha(device, args, *, console=None):
@@ -301,6 +352,10 @@ _HANDLERS = {
     'limit': cmd_limit,
     'extraction': cmd_extraction,
     'captcha': cmd_captcha,
+    'unskip': cmd_unskip,
+    'move': cmd_move,
+    'stopmark': cmd_stopmark,
+    'connections': cmd_connections,
     'version': cmd_version,
 }
 

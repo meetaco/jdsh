@@ -191,53 +191,57 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 ### Commands Overview
 
 ```bash
-╭─ JDSH v2.0.0 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│                                                                                                                                                                                  │
-│    Dashboard                                                                                                                                                                     │
-│    jd                                                                                   Launch the Interactive TUI                                                               │
-│    status              [--json]                                                         Show a static snapshot of the queue                                                      │
-│                                                                                                                                                                                  │
-│    Queue Management                                                                                                                                                              │
-│    list (ls)           [-d] [--packages] [--json] [filters/sort]                        List downloads; use jd ls --help for search, filters, and sorting                        │
-│    show                <id> [--json]                                                    Show raw link, package, URL, and diagnosis details                                       │
-│    why                 <id> [--json]                                                    Explain why a download is not progressing                                                │
-│    check               <id> [--force] | --all [--json]                                  Refresh availability; --force resumes and forces an eligible link                        │
-│    grabber             [-d] [--json] [filters]                                          Inspect LinkGrabber; use jd grabber --help for name, host, package, and job filters      │
-│    add                 [<url>...] [--clipboard] [-f <path>]                             Add links to LinkGrabber (file: one URL per line)                                        │
-│    confirm             [<id>...] [--package <id>] | --all                               Move selected Grabber links/packages, or --all pending packages                          │
-│    remove (rm)         [<id>...] [--package <id>]                                       Remove selected links/packages from the queue                                            │
-│                                                                                                                                                                                  │
-│    Controls                                                                                                                                                                      │
-│    enable / disable    [<id>...] [--package <id>]                                       Enable/disable selected download links or packages                                       │
-│    resume              [<id>...] [--package <id>]                                       Request resume for selected links or packages                                            │
-│    force               [<id>...] [--package <id>]                                       Request forced download for selected links or packages                                   │
-│    reset               [<id>...] [--package <id>] --yes                                 Reset selected downloads (can delete files and discard progress)                         │
-│    priority            <level> [<id>...] [--package <id>]                               Set selected link/package priorities                                                     │
-│    rename              <name> --link <id> | --package <id>                              Rename one link or package                                                               │
-│    directory           <path> --package <id>                                            Change package download destination                                                      │
-│    extensions          status|install|enable|disable <id> [--restart --yes] [--json]    Check, install, enable or disable a JDownloader extension                                │
-│    move-completed      [--incomplete <dir> --completed <dir> | --disable] [--json]      Configure automatic moving of finished packages                                          │
-│    start                                                                                Start/Resume downloads                                                                   │
-│    stop                                                                                 Stop downloads                                                                           │
-│    pause               [on|off]                                                         Pause or unpause downloads (default: on)                                                 │
-│    clear                                                                                Remove finished items from list                                                          │
-│    accounts            [--json] | --refresh/--enable/--disable <id>...                  Inspect or manage hoster accounts                                                        │
-│    replace             <uuid> <url>                                                     Replace a dead link URL                                                                  │
-│                                                                                                                                                                                  │
-│    Monitoring                                                                                                                                                                    │
-│    limit               [<speed>|off] [--json]                                           Show or set the download speed limit                                                     │
-│    extraction          [--json]                                                         List archives being extracted or queued                                                  │
-│    captcha             [list|save|solve|skip] [<id>] [<value>]                          Handle pending captchas; see jd captcha --help                                           │
-│                                                                                                                                                                                  │
-│    Utils                                                                                                                                                                         │
-│    doctor              [--json]                                                         Diagnose configuration and JDownloader connectivity                                      │
-│    version                                                                              Show shell and core versions                                                             │
-│    help                                                                                 Show this help message                                                                   │
-│                                                                                                                                                                                  │
-│    Global options                                                                                                                                                                │
-│    --config            <path> [COMMAND]                                                 Read settings from this file (or set JDSH_CONFIG)                                        │
-│    --version (-V)                                                                       Show the shell version without connecting                                                │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ JDSH v2.0.0 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                                                                                                              │
+│    Dashboard                                                                                                                                                                                                                                 │
+│    jd                                                                                                      Launch the Interactive TUI                                                                                                        │
+│    status              [--json]                                                                            Show a static snapshot of the queue                                                                                               │
+│                                                                                                                                                                                                                                              │
+│    Queue Management                                                                                                                                                                                                                          │
+│    list (ls)           [-d] [--packages] [--json] [filters/sort]                                           List downloads; use jd ls --help for search, filters, and sorting                                                                 │
+│    show                <id> [--json]                                                                       Show raw link, package, URL, and diagnosis details                                                                                │
+│    why                 <id> [--json]                                                                       Explain why a download is not progressing                                                                                         │
+│    check               <id> [--force] | --all [--json]                                                     Refresh availability; --force resumes and forces an eligible link                                                                 │
+│    grabber             [-d] [--json] [filters]                                                             Inspect LinkGrabber; use jd grabber --help for name, host, package, and job filters                                               │
+│    add                 [<url>...] [--clipboard] [-f <path>]                                                Add links to LinkGrabber (file: one URL per line)                                                                                 │
+│    confirm             [<id>...] [--package <id>] | --all                                                  Move selected Grabber links/packages, or --all pending packages                                                                   │
+│    remove (rm)         [<id>...] [--package <id>]                                                          Remove selected links/packages from the queue                                                                                     │
+│    move                [<id>...] --to <pkg> | --package <id> [--after <id>] [--grabber]                    Reorder links or packages (default: to the top)                                                                                   │
+│                                                                                                                                                                                                                                              │
+│    Controls                                                                                                                                                                                                                                  │
+│    enable / disable    [<id>...] [--package <id>] [--grabber]                                              Enable/disable selected links or packages                                                                                         │
+│    unskip              [<id>...] [--package <id>]                                                          Clear the skipped state                                                                                                           │
+│    stopmark            [<id> | --clear] [--json]                                                           Show, set or clear the stop mark                                                                                                  │
+│    resume              [<id>...] [--package <id>]                                                          Request resume for selected links or packages                                                                                     │
+│    force               [<id>...] [--package <id>]                                                          Request forced download for selected links or packages                                                                            │
+│    reset               [<id>...] [--package <id>] --yes                                                    Reset selected downloads (can delete files and discard progress)                                                                  │
+│    priority            <level> [<id>...] [--package <id>] [--grabber]                                      Set selected link/package priorities                                                                                              │
+│    rename              <name> --link <id> | --package <id> [--grabber]                                     Rename one link or package                                                                                                        │
+│    directory           <path> --package <id> [--grabber]                                                   Change package download destination                                                                                               │
+│    extensions          status|install|enable|disable <id> [--restart --yes] [--json]                       Check, install, enable or disable a JDownloader extension                                                                         │
+│    move-completed      [--incomplete <dir> --completed <dir> [--after-extraction] | --disable] [--json]    Configure automatic moving of finished packages                                                                                   │
+│    start                                                                                                   Start/Resume downloads                                                                                                            │
+│    stop                                                                                                    Stop downloads                                                                                                                    │
+│    pause               [on|off]                                                                            Pause or unpause downloads (default: on)                                                                                          │
+│    clear                                                                                                   Remove finished items from list                                                                                                   │
+│    accounts            [--json] | --refresh/--enable/--disable <id>...                                     Inspect or manage hoster accounts                                                                                                 │
+│    replace             <uuid> <url>                                                                        Replace a dead link URL                                                                                                           │
+│                                                                                                                                                                                                                                              │
+│    Monitoring                                                                                                                                                                                                                                │
+│    limit               [<speed>|off] [--json]                                                              Show or set the download speed limit                                                                                              │
+│    extraction          [start <id>... [--package <id>] | cancel <id>] [--json]                             List, start or cancel extraction                                                                                                  │
+│    connections         [--max <n>] [--per-host <n>|off] [--chunks <n>] [--json]                            Show or set simultaneous downloads and chunks                                                                                     │
+│    captcha             [list|save|solve|skip] [<id>] [<value>]                                             Handle pending captchas; see jd captcha --help                                                                                    │
+│                                                                                                                                                                                                                                              │
+│    Utils                                                                                                                                                                                                                                     │
+│    doctor              [--json]                                                                            Diagnose configuration and JDownloader connectivity                                                                               │
+│    version                                                                                                 Show shell and core versions                                                                                                      │
+│    help                                                                                                    Show this help message                                                                                                            │
+│                                                                                                                                                                                                                                              │
+│    Global options                                                                                                                                                                                                                            │
+│    --config            <path> [COMMAND]                                                                    Read settings from this file (or set JDSH_CONFIG)                                                                                 │
+│    --version (-V)                                                                                          Show the shell version without connecting                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
   Usage: jd [COMMAND] [ARGS]...
 
@@ -428,6 +432,21 @@ retrying. Messages show submitted target counts; acceptance does not prove the
 asynchronous changes have completed. Missing/stale IDs can be ignored upstream.
 Inspect `jd ls -d` or `jd show ID` afterward to confirm the resulting state.
 
+### Reordering, stop mark, unskip and LinkGrabber editing
+
+```bash
+jd move 101 102 --to 9 --after 100   # links into package 9, after link 100
+jd move --package 9                  # package to the top of the queue
+jd stopmark 101                      # stop downloading after this link
+jd stopmark --clear
+jd unskip 101
+jd disable 201 --grabber             # also: enable, priority, rename, directory, move
+jd connections --max 3 --per-host 1 --chunks 4
+```
+
+`move` puts items at the top unless `--after` is given, and checks that every ID
+exists first. With `--grabber`, IDs are the ones shown by `jd grabber`.
+
 ### Separating incomplete and completed download directories (`move-completed`)
 
 ```bash
@@ -471,6 +490,14 @@ to a completed directory once the package finishes:
 - Packages containing archive links are skipped by default to avoid racing with
   JDownloader's Archive Extractor; pass `--include-archives` to move them as
   well.
+- `--after-extraction` moves archive packages without that race. It adds a second
+  script that moves each archive's extracted files as soon as it is extracted,
+  and the downloaded archives once the whole package is finished and extracted.
+  Files extracted outside `--incomplete` stay where they are, and nothing is
+  moved when an archive contains another archive. It cannot be combined with
+  `--include-archives`, and relies on JDownloader extracting automatically.
+  After a failed move, the package's downloads stay in place while the
+  `[jdsh] move-completed:` line remains in its comment.
 - Run `jd move-completed` without options (or with `--json`) to inspect the
   current settings, and `jd move-completed --disable` to remove the JDSH-managed
   script without touching other Event Scripter scripts
@@ -523,6 +550,10 @@ GUI, which is useful on headless servers. `move-completed` needs the
   itself.
 
 ### Speed limit, extraction and captchas
+
+`jd extraction start 101` (or `--package 9`) queues extraction of complete
+archives, and `jd extraction cancel CONTROLLER_ID` cancels a job listed by
+`jd extraction`.
 
 ```bash
 jd limit                  # show the current limit

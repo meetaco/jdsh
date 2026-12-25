@@ -22,29 +22,29 @@ Legend:
 | Downloads | Start / stop controller | ✅ | ✅ | Existing controls. |
 | Downloads | Enable / disable selection | ✅ | ✅ | `jd enable` / `jd disable`, link IDs and `--package`; TUI `e` acts on the marks or selected link. |
 | Downloads | Force download | ✅ | ✅ | `jd force`, link IDs and `--package`; TUI `f` acts on the marks or selected link. |
-| Downloads | Resume / reset / unskip | 🟡 | 🟡 | `jd resume` and `jd reset --yes` available; TUI `r` resumes the marks or selected link; unskip remains pending. |
+| Downloads | Resume / reset / unskip | ✅ | 🟡 | `jd resume`, `jd reset --yes`, `jd unskip`; TUI `r` resumes the marks or selected link. |
 | Downloads | Rename link / package | ✅ | ❌ | `jd rename NAME --link ID` or `--package ID`. |
 | Downloads | Priority | ✅ | ❌ | `jd priority LEVEL`, with explicit link/package selection. |
 | Downloads | Download directory | ✅ | ❌ | `jd directory PATH --package ID`; path is on the JD machine. |
-| Downloads | Move / reorder links and packages | ❌ | ❌ | Exposed by downloadsV2. |
-| Downloads | Stop mark | ❌ | ❌ | Exposed by downloadsV2. |
+| Downloads | Move / reorder links and packages | ✅ | ❌ | `jd move`. |
+| Downloads | Stop mark | ✅ | ❌ | `jd stopmark`. |
 | Downloads | Comments | 🟡 | ❌ | Readable in detailed output; mutation not exposed. |
 | LinkGrabber | List links | ✅ | ❌ | Existing `jd grabber`. |
 | LinkGrabber | Add / confirm links | ✅ | ❌ | `jd add` prints server job ID; `jd confirm ID` / `--package ID`; bare confirm remains all. |
 | LinkGrabber | Inspect full state | 🟡 | ❌ | `jd grabber` state, host/name/availability/package/job filters, `-d` / `--json`; dedicated package view remains pending. |
-| LinkGrabber | Enable / disable / priority | ❌ | ❌ | Implement after Downloads actions. |
-| LinkGrabber | Rename / move / destination | ❌ | ❌ | Implement after Downloads actions. |
+| LinkGrabber | Enable / disable / priority | ✅ | ❌ | `jd enable` / `disable` / `priority` with `--grabber`. |
+| LinkGrabber | Rename / move / destination | ✅ | ❌ | `jd rename` / `move` / `directory` with `--grabber`. |
 | LinkGrabber | Variants | ❌ | ❌ | Needs command design. |
 | Accounts | List accounts / status | ✅ | ❌ | `jd accounts`; credentials are never requested. |
 | Accounts | Refresh accounts | ✅ | ❌ | `jd accounts --refresh ID`. |
 | Accounts | Enable / disable accounts | ✅ | ❌ | `jd accounts --enable ID` / `--disable ID`. |
 | Accounts | Add / remove accounts | ❌ | ❌ | Must avoid leaking credentials in output/history. |
 | Extraction | Queue / archive status | 🟡 | ❌ | `jd extraction` lists the active and queued archives. |
-| Extraction | Start / cancel extraction | ❌ | ❌ | extraction API available. |
+| Extraction | Start / cancel extraction | ✅ | ❌ | `jd extraction start` / `cancel`. |
 | Extraction | Archive settings | ❌ | ❌ | extraction API available. |
 | Settings | Speed limit / pause | ✅ | ❌ | `jd limit`, `jd pause`. |
-| Settings | Max simultaneous downloads | ❌ | ❌ | Add human-friendly config wrapper. |
-| Settings | Per-host / chunk limits | ❌ | ❌ | Add human-friendly config wrapper. |
+| Settings | Max simultaneous downloads | ✅ | ❌ | `jd connections --max`. |
+| Settings | Per-host / chunk limits | ✅ | ❌ | `jd connections --per-host` / `--chunks`. |
 | Captcha | See pending captcha | 🟡 | ❌ | `jd captcha`; listed only while a JD solver is waiting. |
 | Captcha | Submit captcha response | 🟡 | ❌ | `jd captcha solve` / `skip` for image captchas. |
 | Reconnect | State / trigger reconnect | ⚪ | ❌ | Investigate API and GUI behavior. |
@@ -70,13 +70,9 @@ Expose existing downloadsV2 operations with consistent link/package selection:
 enable/disable, force, resume, reset, unskip, rename, priority, destination,
 move/reorder, stop mark and comments.
 
-Enable/disable, resume, force, and queue removal now share explicit link/package
-selection. `unskip` remains pending investigation: the public API documentation
-and interface advertise package IDs before link IDs, while the published
-implementation treats the first array as link IDs. Resolve compatibility before
-exposing this operation, to avoid applying it to the wrong selection. Reset (with
-explicit acknowledgement), rename, priority, and destination are also available.
-Move/reorder, stop marks, and comments remain pending.
+Enable/disable, resume, force, unskip and queue removal share explicit
+link/package selection, alongside reset (with explicit acknowledgement), rename,
+priority, destination, move and stop mark. Comment editing remains pending.
 
 ### Phase 3 — LinkGrabber
 
@@ -84,7 +80,8 @@ Bring LinkGrabber inspection and actions to roughly the same level as Downloads,
 including variants where the upstream API supports them. CLI inspection now
 shows raw LinkGrabber state and supports filters plus selective confirmation.
 `jd add` requests job association and exposes the returned ID for `grabber --job`.
-Dedicated package summaries and LinkGrabber editing actions remain pending.
+Editing actions use the same commands with `--grabber`. Dedicated package
+summaries and variants remain pending.
 
 ### Phase 4 — accounts, extraction and settings
 
