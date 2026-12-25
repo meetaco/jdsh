@@ -229,8 +229,13 @@ class ReviewRegressionTests(unittest.TestCase):
         device.downloads.remove_links.assert_not_called()
         device.linkgrabber.add_links.assert_called_once()
         device = MagicMock()
+        device.linkgrabber.add_links.return_value = {'id': 42}
+        device.linkgrabber.is_collecting.return_value = False
+        device.linkgrabber.query_links.return_value = [{'uuid': 7, 'availability': 'ONLINE'}]
+        device.downloads.query_links.return_value = [{'uuid': 7}]
         device.downloads.remove_links.return_value = False
-        with self.assertRaisesRegex(services.ReplacementError, 'Replacement was added'):
+        with patch.object(services, 'REPLACE_SETTLE_SECONDS', 0), \
+                self.assertRaisesRegex(services.ReplacementError, 'Replacement was added'):
             services.replace_download(device, 1, 'https://example.org')
         device.linkgrabber.add_links.assert_called_once()
         device.downloads.remove_links.assert_called_once_with([1], [])

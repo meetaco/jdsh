@@ -12,10 +12,15 @@ This tool will use your JDownloader local API, which you will need to enable man
 
 ## Installation
 ```bash
-pip install jdsh
+uv tool install git+https://github.com/meetaco/jdsh
+# or
+pip install git+https://github.com/meetaco/jdsh
 ```
 
-For reproducible or hardened server deployments, install into a dedicated virtual environment with a hash-verified lockfile (for example, generated via `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and installed with `pip install --require-hashes -r requirements.lock`).
+This fork is not published to PyPI. `pip install jdsh` installs the upstream
+[Al00X/jdsh](https://github.com/Al00X/jdsh) package, which is a different version.
+
+For reproducible or hardened server deployments, clone this repository and install into a dedicated virtual environment with a hash-verified lockfile for its dependencies (for example, generated via `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and installed with `pip install --require-hashes -r requirements.lock`, followed by `pip install --no-deps .` for JDSH itself).
 
 ## Setup
 
@@ -270,12 +275,17 @@ rejected. `remove` now reports submitted link/package ID counts instead of the
 old `Removed N items.` message. Scripts parsing that human-readable message
 must update their handling.
 
-`jd replace ID URL` validates the ID before any API operation, adds the new URL
-with autostart, and then removes the original queue entry. If adding fails, the
-original is kept. If removal fails, JDSH reports that the replacement was added
-and both entries may remain; inspect `jd ls` and `jd grabber` before retrying.
-The replacement is initially in LinkGrabber, so this operation does not prove
-that its download will succeed.
+`jd replace ID URL` adds the new URL to LinkGrabber without autostart and waits
+up to 60 seconds for JDownloader to finish crawling it. Only when every link
+from that URL has stayed online for 2 seconds does JDSH move them to the queue,
+confirm that they are there, force-start just those links, and remove the
+original entry. A large crawl running in LinkGrabber at the same time can make
+this time out. If the URL is offline, cannot be
+confirmed online in time (some hosts never report availability), or any earlier
+step fails, the original is kept; inspect `jd grabber` and `jd ls` before
+retrying. In that case you can still `jd confirm` the new link and `jd remove`
+the old one yourself. If only the removal fails, both entries may remain. Being
+online does not guarantee that the download will succeed.
 
 ### Inspect and confirm LinkGrabber entries
 
