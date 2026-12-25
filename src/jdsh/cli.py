@@ -166,6 +166,7 @@ def cmd_download_setting(device, args, *, console=None):
 
 
 def cmd_replace(device, args, *, console=None):
+    print("Checking the replacement URL before removing the original...", file=sys.stderr)
     services.replace_download(device, args.uuid, args.url)
     rendering.render_message("Replacement is online and queued; original queue entry removed.", console=console)
 

@@ -20,7 +20,7 @@ pip install git+https://github.com/meetaco/jdsh
 This fork is not published to PyPI. `pip install jdsh` installs the upstream
 [Al00X/jdsh](https://github.com/Al00X/jdsh) package, which is a different version.
 
-For reproducible or hardened server deployments, clone this repository and install into a dedicated virtual environment with a hash-verified lockfile for its dependencies (for example, generated via `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and installed with `pip install --require-hashes -r requirements.lock`).
+For reproducible or hardened server deployments, clone this repository and install into a dedicated virtual environment with a hash-verified lockfile for its dependencies (for example, generated via `uv pip compile pyproject.toml --generate-hashes -o requirements.lock` and installed with `pip install --require-hashes -r requirements.lock`, followed by `pip install --no-deps .` for JDSH itself).
 
 ## Setup
 
@@ -277,8 +277,10 @@ must update their handling.
 
 `jd replace ID URL` adds the new URL to LinkGrabber without autostart and waits
 up to 60 seconds for JDownloader to finish crawling it. Only when every link
-from that URL is online does JDSH move them to the queue, start the download
-controller, and remove the original entry. If the URL is offline, cannot be
+from that URL has stayed online for 2 seconds does JDSH move them to the queue,
+confirm that they are there, force-start just those links, and remove the
+original entry. A large crawl running in LinkGrabber at the same time can make
+this time out. If the URL is offline, cannot be
 confirmed online in time (some hosts never report availability), or any earlier
 step fails, the original is kept; inspect `jd grabber` and `jd ls` before
 retrying. In that case you can still `jd confirm` the new link and `jd remove`

@@ -29,6 +29,8 @@ CHECK_POLL_INTERVAL_SECONDS = 0.1
 CHECK_FAST_COMPLETION_GRACE_SECONDS = 1.0
 REPLACE_TIMEOUT_SECONDS = 60.0
 REPLACE_POLL_INTERVAL_SECONDS = 0.5
+REPLACE_SETTLE_SECONDS = 2.0
+REPLACE_QUEUE_TIMEOUT_SECONDS = 10.0
 
 
 # These thin operations preserve SDK failures for the CLI error boundary. They
@@ -409,30 +411,55 @@ class ReplacementError(ServiceError):
     """Replacing a link failed, possibly after removal of the original."""
 
 
-def _wait_for_replacement(device, job_id, *, clock=None, sleep=None):
-    """Return the job's link IDs once crawling has finished and all are online."""
-    clock = time.monotonic if clock is None else clock
-    sleep = time.sleep if sleep is None else sleep
+def _wait_for_replacement(device, job_id, *, clock, sleep):
+    """Return the job's link IDs once an all-online set has stopped changing.
+
+    ``is_collecting`` also answers False before a crawl has started, so one idle
+    snapshot can hold only part of a multi-link URL. Require the same links to
+    stay online and idle for a settle period.
+    """
     deadline = clock() + REPLACE_TIMEOUT_SECONDS
+    stable_ids, stable_since = None, None
 
     while True:
-        # Ask before reading links, so an idle answer cannot precede late results.
-        collecting = device.linkgrabber.is_collecting()
+        idle = not device.linkgrabber.is_collecting()
         links = device.linkgrabber.query_links([{
             "uuid": True, "availability": True, "jobUUIDs": [job_id],
             "startAt": 0, "maxResults": -1,
         }])
+        if not isinstance(links, list) or not all(isinstance(link, dict) for link in links):
+            raise ServiceError("JDownloader returned an invalid LinkGrabber link list")
+        # Ask again: the crawl may have started while the links were read.
+        idle = idle and not device.linkgrabber.is_collecting()
         states = [str(link.get("availability") or "").upper() for link in links]
-        # An empty list means the crawl job has not produced anything yet.
-        if links and not collecting:
+        now = clock()
+        ids = None
+        if links and idle:
             if "OFFLINE" in states:
                 raise ServiceError("the replacement URL is offline")
             if all(state == "ONLINE" for state in states):
-                return [download_id(link.get("uuid")) for link in links]
-        if clock() >= deadline:
+                ids = sorted(download_id(link.get("uuid")) for link in links)
+        if ids is None or ids != stable_ids:
+            stable_ids, stable_since = ids, now
+        elif now - stable_since >= REPLACE_SETTLE_SECONDS:
+            return ids
+        if now >= deadline:
             raise ServiceError(
                 f"the replacement was not confirmed online within {REPLACE_TIMEOUT_SECONDS:g}s"
             )
+        sleep(REPLACE_POLL_INTERVAL_SECONDS)
+
+
+def _wait_until_queued(device, link_ids, *, clock, sleep):
+    """An accepted move can move nothing, so look for the links in the queue."""
+    deadline = clock() + REPLACE_QUEUE_TIMEOUT_SECONDS
+    wanted = set(link_ids)
+    while True:
+        links = device.downloads.query_links([{"uuid": True, "startAt": 0, "maxResults": -1}])
+        if wanted <= {link.get("uuid") for link in links}:
+            return
+        if clock() >= deadline:
+            raise ServiceError("the replacement did not appear in the download queue")
         sleep(REPLACE_POLL_INTERVAL_SECONDS)
 
 
@@ -442,6 +469,8 @@ def replace_download(device, link_id, url, *, clock=None, sleep=None):
     The replacement is added to LinkGrabber without autostart, because adding a
     URL only queues a crawl: JDownloader accepts dead URLs too.
     """
+    clock = time.monotonic if clock is None else clock
+    sleep = time.sleep if sleep is None else sleep
     link_id = download_id(link_id)
     url = validate_submission_url(url)
     try:
@@ -459,7 +488,9 @@ def replace_download(device, link_id, url, *, clock=None, sleep=None):
             raise ServiceError("JDownloader returned no add job ID, so the replacement cannot be verified")
         new_ids = _wait_for_replacement(device, download_id(result["id"]), clock=clock, sleep=sleep)
         require_accepted(device.linkgrabber.move_to_downloadlist(new_ids, []), "replacement confirm")
-        start_downloads(device)
+        _wait_until_queued(device, new_ids, clock=clock, sleep=sleep)
+        # Start only the replacement; do not resume the rest of the queue.
+        require_accepted(device.downloads.force_download(new_ids, []), "replacement start")
     except Exception as e:
         raise ReplacementError(
             f"Original link {link_id} was not removed: {e}. The replacement may be in "

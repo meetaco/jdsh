@@ -128,6 +128,9 @@ def replacement_device(*availability, collecting=False):
     device.linkgrabber.query_links.return_value = [
         {'uuid': 1000 + index, 'availability': state} for index, state in enumerate(availability)
     ]
+    device.downloads.query_links.return_value = [
+        {'uuid': 1000 + index} for index in range(len(availability))
+    ]
     return device
 
 
@@ -146,7 +149,7 @@ class ReplacementTests(unittest.TestCase):
         device = replacement_device('ONLINE')
         device.downloads.remove_links.side_effect = RuntimeError('remove denied')
         with self.assertRaisesRegex(services.ReplacementError, 'Replacement was added, but removing original'):
-            services.replace_download(device, '123', 'https://example.org')
+            services.replace_download(device, '123', 'https://example.org', **fake_time())
         device.linkgrabber.add_links.assert_called_once()
 
     def test_addition_failure_keeps_original(self):
@@ -181,30 +184,57 @@ class ReplacementTests(unittest.TestCase):
         device.linkgrabber.move_to_downloadlist.return_value = False
         self.assert_original_kept(device, 'replacement confirm')
         device = replacement_device('ONLINE')
-        device.downloadcontroller.start_downloads.return_value = False
-        self.assert_original_kept(device, 'start')
+        device.downloads.force_download.return_value = False
+        self.assert_original_kept(device, 'replacement start')
 
-    def test_waits_for_crawl_before_moving_and_removing(self):
+    def test_move_that_queues_nothing_keeps_original(self):
+        device = replacement_device('ONLINE')
+        device.downloads.query_links.return_value = []
+        self.assert_original_kept(device, 'did not appear in the download queue')
+        device.downloads.force_download.assert_not_called()
+
+    def test_links_found_after_an_early_idle_answer_are_checked(self):
         device = replacement_device()
+        first = {'uuid': 7, 'availability': 'ONLINE'}
+        device.linkgrabber.is_collecting.side_effect = [False, False, True, False, False]
         device.linkgrabber.query_links.side_effect = [
-            [], [{'uuid': 7, 'availability': 'UNKNOWN'}], [{'uuid': 7, 'availability': 'ONLINE'}],
+            [first], [first], [first, {'uuid': 8, 'availability': 'OFFLINE'}],
         ]
+        self.assert_original_kept(device, 'offline')
+        device.linkgrabber.move_to_downloadlist.assert_not_called()
+
+    def test_poll_errors_and_bad_responses_keep_original(self):
+        for response, message in (
+            (RuntimeError('connection lost'), 'connection lost'),
+            (None, 'invalid LinkGrabber link list'),
+            ([{'availability': 'ONLINE'}], 'was not removed'),
+        ):
+            device = replacement_device()
+            device.linkgrabber.query_links.side_effect = [response]
+            self.assert_original_kept(device, message)
+            device.linkgrabber.move_to_downloadlist.assert_not_called()
+        device = replacement_device('ONLINE')
+        device.linkgrabber.add_links.return_value = {}
+        self.assert_original_kept(device, 'no add job ID')
+
+    def test_success_moves_confirms_starts_then_removes(self):
+        device = replacement_device('ONLINE', 'ONLINE')
         services.replace_download(device, '123', 'https://example.org', **fake_time())
-        query = call.linkgrabber.query_links([{
-            'uuid': True, 'availability': True, 'jobUUIDs': [42], 'startAt': 0, 'maxResults': -1,
+        device.linkgrabber.add_links.assert_called_once_with([{
+            'links': 'https://example.org', 'autostart': False,
+            'packageName': 'Rep_123', 'assignJobID': True,
         }])
-        self.assertEqual(device.mock_calls, [
-            call.linkgrabber.add_links([{
-                'links': 'https://example.org', 'autostart': False,
-                'packageName': 'Rep_123', 'assignJobID': True,
-            }]),
-            call.linkgrabber.is_collecting(), query,
-            call.linkgrabber.is_collecting(), query,
-            call.linkgrabber.is_collecting(), query,
-            call.linkgrabber.move_to_downloadlist([7], []),
-            call.downloadcontroller.start_downloads(),
+        changes = [c for c in device.mock_calls if c[0] in (
+            'linkgrabber.move_to_downloadlist', 'downloads.query_links',
+            'downloads.force_download', 'downloads.remove_links',
+        )]
+        self.assertEqual(changes, [
+            call.linkgrabber.move_to_downloadlist([1000, 1001], []),
+            call.downloads.query_links([{'uuid': True, 'startAt': 0, 'maxResults': -1}]),
+            call.downloads.force_download([1000, 1001], []),
             call.downloads.remove_links([123], []),
         ])
+        device.downloadcontroller.start_downloads.assert_not_called()
 
 
 class TUIErrorTests(unittest.TestCase):
