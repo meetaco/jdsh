@@ -219,6 +219,11 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 │    accounts            [--json] | --refresh/--enable/--disable <id>...                  Inspect or manage hoster accounts                                                        │
 │    replace             <uuid> <url>                                                     Replace a dead link URL                                                                  │
 │                                                                                                                                                                                  │
+│    Monitoring                                                                                                                                                                    │
+│    limit               [<speed>|off] [--json]                                           Show or set the download speed limit                                                     │
+│    extraction          [--json]                                                         List archives being extracted or queued                                                  │
+│    captcha             [list|save|solve|skip] [<id>] [<value>]                          Handle pending captchas; see jd captcha --help                                           │
+│                                                                                                                                                                                  │
 │    Utils                                                                                                                                                                         │
 │    doctor              [--json]                                                         Diagnose configuration and JDownloader connectivity                                      │
 │    version                                                                              Show shell and core versions                                                             │
@@ -505,6 +510,27 @@ GUI, which is useful on headless servers. `move-completed` needs the
   JDownloader update servers. JDSH does not verify or sandbox them; an installed
   extension runs with JDownloader's permissions, so treat it like JDownloader
   itself.
+
+### Speed limit, extraction and captchas
+
+```bash
+jd limit                  # show the current limit
+jd limit 2M               # 2 MiB/s; also 500k, 1.5G or plain bytes
+jd limit off              # disable, keeping the stored value
+                          # changes are refused while paused
+jd extraction             # archives being extracted or queued
+jd captcha                # pending captchas
+jd captcha save 123 c.png # write the image; an existing file is not replaced
+jd captcha solve 123 abcd
+jd captcha solve 123 -- -abc  # an answer starting with a hyphen
+jd captcha skip 123
+```
+
+JDownloader lists a captcha only while one of its solvers is still waiting on
+it. Its API solver waits only when My.JDownloader is connected, so on a headless
+server without that (or another solver) the list can stay empty. `save` works for
+image captchas; browser challenges such as reCAPTCHA have to be solved in
+JDownloader. Extraction is listed only when the extraction extension is loaded.
 
 ### Browsing the download queue
 

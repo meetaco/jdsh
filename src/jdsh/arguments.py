@@ -6,6 +6,7 @@ from typing import Sequence
 from .accounts import account_id
 from .extensions import extension_id
 from .grabber_view import AVAILABILITIES
+from .speed_limit import speed_value
 from .move_completed import validate_directory_pair
 from .queue_options import LINK_STATES, SORT_KEYS
 from .download_selection import SELECTION_OPTION_COMMANDS, download_id
@@ -112,6 +113,34 @@ def _define_grabber_commands(command):
 def _validate_accounts(args, error):
     if args.as_json and (args.refresh or args.enable or args.disable):
         error("--json cannot be combined with --refresh, --enable, or --disable")
+
+
+def _validate_captcha(args, error):
+    expected = {"list": 0, "save": 2, "solve": 2, "skip": 1}[args.action]
+    if len(args.values) != expected:
+        usage = {"list": "no arguments", "save": "ID PATH", "solve": "ID ANSWER", "skip": "ID"}[args.action]
+        error(f"{args.action} takes {usage}")
+    if args.as_json and args.action != "list":
+        error("--json is only valid with list")
+    if args.values:
+        try:
+            args.values[0] = download_id(args.values[0])
+        except ValueError as invalid:
+            error(str(invalid))
+
+
+def _define_monitoring_commands(command):
+    p_limit = command("limit", "Show or set the global download speed limit on the JDownloader machine.")
+    p_limit.add_argument("speed", nargs="?", type=_value_type(speed_value), metavar="SPEED", help="Per second, such as 500k or 2M (1024-based); 'off' removes the limit")
+    p_limit.add_argument("--json", action="store_true", dest="as_json", help="Print the limit as JSON")
+
+    p_extraction = command("extraction", "List archives being extracted or waiting for extraction.")
+    p_extraction.add_argument("--json", action="store_true", dest="as_json", help="Print the extraction queue as JSON")
+
+    p_captcha = command("captcha", "List, save, answer or skip pending captchas. JDownloader only lists a captcha while one of its solvers is waiting on it, such as with My.JDownloader connected.", validate=_validate_captcha)
+    p_captcha.add_argument("action", nargs="?", default="list", choices=("list", "save", "solve", "skip"), help="list (default), save ID PATH, solve ID ANSWER, or skip ID")
+    p_captcha.add_argument("values", nargs="*", metavar="VALUE", help="Arguments of the action")
+    p_captcha.add_argument("--json", action="store_true", dest="as_json", help="Print the captcha list as JSON")
 
 
 def _define_controller_commands(command):
@@ -266,6 +295,7 @@ _COMMAND_GROUPS = (
     _define_add_command,
     _define_selection_commands,
     _define_setup_commands,
+    _define_monitoring_commands,
 )
 
 
