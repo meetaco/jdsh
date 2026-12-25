@@ -110,7 +110,7 @@ class KeyInputTests(unittest.TestCase):
     def test_posix_bulk_read_and_fragmented_sequences(self):
         keyboard = tui.KeyboardInput()
         with patch.object(tui, 'termios', object()), patch.object(tui.select, 'select', return_value=([0], [], [])), \
-             patch.object(tui.os, 'read', side_effect=[b'\x1b', b'[', b'Bj']):
+             patch.object(tui.sys, 'stdin', SimpleNamespace(fileno=lambda: 0)), patch.object(tui.os, 'read', side_effect=[b'\x1b', b'[', b'Bj']):
             self.assertIsNone(keyboard.get_key())
             self.assertIsNone(keyboard.get_key())
             self.assertEqual(keyboard.get_key(), 'down')

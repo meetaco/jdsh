@@ -569,6 +569,16 @@ If you configure a filter specifically for `jdsh.tui`, update it to
 TUI operation errors remain visible for five seconds, or until the next successful
 operation; long messages are shown on one line with an ellipsis.
 
+## Development
+
+Run the local CI (lint, then tests on Python 3.8 and 3.13) before opening a pull request. It requires [uv](https://docs.astral.sh/uv/). The release workflow runs the same script before publishing.
+
+```bash
+./scripts/ci.sh
+```
+
+Set `JDSH_CI_PYTHONS` to test other versions, for example `JDSH_CI_PYTHONS=3.13 ./scripts/ci.sh`.
+
 ## Config
 By default, the application runs with standard settings (`Host: 127.0.0.1, Port: 3128`). You can override these defaults by creating a configuration file.
 

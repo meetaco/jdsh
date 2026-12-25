@@ -163,7 +163,7 @@ class DetailsTests(unittest.TestCase):
         device.downloads.query_links.return_value[0]['name'] = '[red]line 1\nline 2[/red]'
         device.downloads.query_links.return_value[0]['status'] = '\x1b[31mstatus\x1b]0;title\x07\x9b\x00'
         details.fetch(device, 1)
-        panel = details.panel(100, 34)
+        details.panel(100, 34)
         text = '\n'.join(line.plain for line in details.lines)
         self.assertIn('[red]line 1\nline 2[/red]', text)
         self.assertNotIn('\x1b', text)

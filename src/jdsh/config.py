@@ -36,14 +36,14 @@ def is_loopback_host(host: str) -> bool:
             addr = ipaddress.ip_address(candidate)
         except ValueError:
             return False
-        return isinstance(addr, ipaddress.IPv6Address) and addr.scope_id is None and addr.is_loopback
+        return isinstance(addr, ipaddress.IPv6Address) and addr.is_loopback
     if candidate.lower() in ("localhost", "localhost."):
         return True
     try:
         addr = ipaddress.ip_address(candidate)
     except ValueError:
         return False
-    return getattr(addr, "scope_id", None) is None and addr.is_loopback
+    return addr.is_loopback
 
 
 @dataclass(frozen=True)

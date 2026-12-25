@@ -401,12 +401,12 @@ def render_status(state, links, *, console=None):
         table.add_column("Speed", justify="right", style="cyan")
         table.add_column("ETA", justify="right", style="green")
 
-        for l in active:
-            progress = transfer_progress(l)
+        for link in active:
+            progress = transfer_progress(link)
             size_str = f"{utils.human_size(progress.loaded)}/{utils.human_size(progress.total)}"
 
             table.add_row(
-                _safe_text(l['name'], keep_newlines=False),
+                _safe_text(link['name'], keep_newlines=False),
                 utils.human_percent(progress.percent, precision=1),
                 size_str,
                 f"{utils.human_size(progress.speed)}/s",

@@ -4,18 +4,6 @@ import os
 import codecs
 from collections import deque
 
-msvcrt = None
-
-try:
-    # Linux & MacOS
-    import select
-    import tty
-    import termios
-except ImportError:
-    # Windows
-    select = tty = termios = None
-    import msvcrt
-
 from rich.live import Live
 from rich.table import Table
 from rich.layout import Layout
@@ -39,6 +27,18 @@ from .tui_runtime import (
     OPERATION_ERROR_SECONDS as OPERATION_ERROR_SECONDS,
     run_loop,
 )
+
+msvcrt = None
+
+try:
+    # Linux & MacOS
+    import select
+    import tty
+    import termios
+except ImportError:
+    # Windows
+    select = tty = termios = None
+    import msvcrt
 
 MIN_TERMINAL_ROWS = 18
 HEADER_FOOTER_ROWS = 6
