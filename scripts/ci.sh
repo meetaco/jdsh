@@ -5,7 +5,13 @@ cd "$(dirname "$0")/.."
 
 uvx ruff@0.14.0 check src tests
 
-for python in ${JDSH_CI_PYTHONS:-3.8 3.13}; do
+read -ra pythons <<<"${JDSH_CI_PYTHONS:-3.8 3.13}"
+if ((${#pythons[@]} == 0)); then
+    echo "JDSH_CI_PYTHONS names no Python version" >&2
+    exit 1
+fi
+
+for python in "${pythons[@]}"; do
     echo "== pytest (Python ${python})"
     uv run --no-project --isolated --python "$python" \
         --with-editable . --with 'pytest>=8,<10' \
