@@ -16,7 +16,7 @@ from .client import (
 )
 # available_status preserves the former CLI helper: non-dict states return None.
 from .diagnostics import available_status, diagnose_link
-from .errors import ServiceError
+from .errors import ServiceError, require_accepted
 from .download_selection import download_id, select_downloads
 from .download_values import priority_value, rename_value, directory_value
 from .grabber_view import filter_grabber_links
@@ -100,8 +100,7 @@ def add_to_grabber(device, links: Iterable[str]):
         "links": ",".join(validated_links), "autostart": False, "priority": "DEFAULT",
         "assignJobID": True,
     }])
-    if result is False:
-        raise ServiceError("JDownloader did not accept the add request")
+    require_accepted(result, "add")
     if isinstance(result, dict) and "id" in result:
         try:
             return download_id(result["id"])
@@ -114,8 +113,7 @@ def confirm_grabber_selection(device, link_ids=(), package_ids=()):
     """Move exactly this explicit selection; never expand to all on empty input."""
     selection = select_downloads(link_ids, package_ids)
     result = device.linkgrabber.move_to_downloadlist(list(selection.link_ids), list(selection.package_ids))
-    if result is False:
-        raise ServiceError("JDownloader did not accept the confirm request")
+    require_accepted(result, "confirm")
     return selection
 
 
@@ -150,8 +148,7 @@ def apply_download_action(device, action, link_ids=(), package_ids=()):
         result = device.downloads.force_download(links, packages)
     else:
         result = device.downloads.remove_links(links, packages)
-    if result is False:
-        raise ServiceError(f"JDownloader did not accept the {action} request")
+    require_accepted(result, action)
     return selection
 
 
@@ -161,8 +158,7 @@ def remove_downloads(device, link_ids, package_ids=()):
 
 def _submit_download_setting(device, operation, endpoint, params, selection):
     result = device.action(endpoint, params)
-    if result is False:
-        raise ServiceError(f"JDownloader did not accept the {operation} request")
+    require_accepted(result, operation)
     return selection
 
 
@@ -200,22 +196,26 @@ def set_download_directory(device, path, package_ids):
 
 
 def start_downloads(device) -> None:
-    device.downloadcontroller.start_downloads()
+    require_accepted(device.downloadcontroller.start_downloads(), "start")
 
 
 def stop_downloads(device) -> None:
-    device.downloadcontroller.stop_downloads()
+    require_accepted(device.downloadcontroller.stop_downloads(), "stop")
 
 
 def pause_downloads(device, paused: bool = True) -> None:
     result = device.downloadcontroller.pause_downloads(bool(paused))
-    if result is False:
-        action = "pause" if paused else "unpause"
-        raise ServiceError(f"JDownloader did not accept the {action} request")
+    require_accepted(result, "pause" if paused else "unpause")
 
 
 def clear_finished_downloads(device) -> None:
-    device.downloads.cleanup("DELETE_FINISHED", "REMOVE_LINKS_ONLY", "ALL", [], [])
+    result = device.downloads.cleanup("DELETE_FINISHED", "REMOVE_LINKS_ONLY", "ALL", [], [])
+    require_accepted(result, "clear")
+
+
+def request_online_check(device, link_ids) -> None:
+    """Ask JDownloader to re-check availability; the check itself runs later."""
+    require_accepted(start_online_status_check(device, link_ids), "check")
 
 
 def core_revision(device) -> Any:
@@ -328,7 +328,7 @@ def check_download(device, link_id, *, force=False, clock=None, sleep=None):
 
     initial_status = available_status(initial_link)
     try:
-        start_online_status_check(device, [link_id])
+        request_online_check(device, [link_id])
     except Exception as e:
         raise CheckError(f"Failed to start online status check: {e}") from e
 
@@ -373,7 +373,7 @@ def check_all_downloads(device):
     try:
         # Submit the whole selection in one call so JDownloader owns host-level
         # queueing, mass link checks, concurrency, and plugin-specific throttling.
-        start_online_status_check(device, link_ids)
+        request_online_check(device, link_ids)
     except Exception as e:
         raise CheckError(f"Failed to start online status check: {e}") from e
 

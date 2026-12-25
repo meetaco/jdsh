@@ -1,6 +1,7 @@
 """Configure JDownloader incomplete/completed download directory automation."""
 
 import json
+import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import extensions
@@ -165,18 +166,36 @@ def _upsert_managed_script(scripts: List[Any], new_entry: Dict[str, Any]) -> Lis
 
 
 def _apply_config_updates(device, updates: List[Tuple[Dict[str, Any], Any, Any, str]]) -> None:
-    """Write (entry, previous, new, description) updates; restore applied ones on failure."""
+    """Write (entry, previous, new, description) updates; restore applied ones on failure.
+
+    A write that fails without an answer from JDownloader may still have been
+    applied, so it is restored too. Settings that cannot be restored are named
+    in the raised error.
+    """
     applied: List[Tuple[Dict[str, Any], Any, str]] = []
     try:
         for entry, previous_value, new_value, description in updates:
-            _set_config_entry(device, entry, new_value, description)
+            try:
+                _set_config_entry(device, entry, new_value, description)
+            except ServiceError:
+                raise  # Refused or invalid: nothing was written.
+            except Exception:
+                applied.append((entry, previous_value, description))
+                raise
             applied.append((entry, previous_value, description))
-    except Exception:
+    except Exception as error:
+        unrestored = []
         for entry, previous_value, description in reversed(applied):
             try:
                 _set_config_entry(device, entry, previous_value, f"rollback {description}")
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Rollback of %s failed", description, exc_info=True)
+                unrestored.append(description)
+        if unrestored:
+            raise ServiceError(
+                f"{error}. Rollback also failed, so these settings may still have their new values: "
+                f"{', '.join(unrestored)}. Check them in JDownloader before retrying."
+            ) from error
         raise
 
 
