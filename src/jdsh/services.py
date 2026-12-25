@@ -456,34 +456,67 @@ def _wait_for_replacement(device, job_id, *, clock, sleep):
         sleep(REPLACE_POLL_INTERVAL_SECONDS)
 
 
-def _wait_until_queued(device, link_ids, *, clock, sleep):
-    """An accepted move can move nothing, so look for the links in the queue."""
+def _describe_original(device, link_id):
+    """Return the settings a replacement must inherit from the original link."""
+    links = device.downloads.query_links([{"priority": True, "linkUUIDs": [link_id]}])
+    link = next((item for item in links if item.get("uuid") == link_id), None)
+    if link is None:
+        raise ServiceError(f"Download link ID not found: {link_id}")
+    package_id = link.get("packageUUID")
+    if package_id is None:
+        raise ServiceError("JDownloader did not report the original link's package")
+    packages = device.downloads.query_packages([{"saveTo": True, "packageUUIDs": [package_id]}])
+    package = next((item for item in packages if item.get("uuid") == package_id), None)
+    if package is None:
+        raise ServiceError("JDownloader did not return the original link's package")
+    return {"packageUUID": package_id, "saveTo": package.get("saveTo"),
+            "priority": link.get("priority")}
+
+
+def _wait_until_queued(device, link_ids, *, clock, sleep, package_id=None):
+    """An accepted move can move nothing, so look for the links in the queue.
+
+    With ``package_id``, also require every link to be in that package.
+    """
     deadline = clock() + REPLACE_QUEUE_TIMEOUT_SECONDS
     wanted = set(link_ids)
     while True:
         links = device.downloads.query_links([{"uuid": True, "startAt": 0, "maxResults": -1}])
-        if wanted <= {link.get("uuid") for link in links}:
+        found = {link.get("uuid") for link in links
+                 if package_id is None or link.get("packageUUID") == package_id}
+        if wanted <= found:
             return
         if clock() >= deadline:
-            raise ServiceError("the replacement did not appear in the download queue")
+            where = "download queue" if package_id is None else "original package"
+            raise ServiceError(f"the replacement did not appear in the {where}")
         sleep(REPLACE_POLL_INTERVAL_SECONDS)
 
 
 def replace_download(device, link_id, url, *, clock=None, sleep=None):
     """Remove the original only after the replacement is online and queued.
 
+    The original is removed before the replacement is started: both now share a
+    directory, and two links for one file name would compete for it.
+
     The replacement is added to LinkGrabber without autostart, because adding a
-    URL only queues a crawl: JDownloader accepts dead URLs too.
+    URL only queues a crawl: JDownloader accepts dead URLs too. It is then moved
+    into the original package, so it keeps that package's name and destination,
+    and takes over the original link's priority.
     """
     clock = time.monotonic if clock is None else clock
     sleep = time.sleep if sleep is None else sleep
     link_id = download_id(link_id)
     url = validate_submission_url(url)
     try:
-        result = device.linkgrabber.add_links([{
+        original = _describe_original(device, link_id)
+        request = {
             "links": url, "autostart": False, "packageName": f"Rep_{link_id}",
             "assignJobID": True,
-        }])
+        }
+        if original["saveTo"]:
+            # Keeps the destination even if moving into the package fails.
+            request.update(destinationFolder=original["saveTo"], overwritePackagizerRules=True)
+        result = device.linkgrabber.add_links([request])
         require_accepted(result, "replacement add")
     except Exception as e:
         raise ReplacementError(
@@ -495,8 +528,13 @@ def replace_download(device, link_id, url, *, clock=None, sleep=None):
         new_ids = _wait_for_replacement(device, download_id(result["id"]), clock=clock, sleep=sleep)
         require_accepted(device.linkgrabber.move_to_downloadlist(new_ids, []), "replacement confirm")
         _wait_until_queued(device, new_ids, clock=clock, sleep=sleep)
-        # Start only the replacement; do not resume the rest of the queue.
-        require_accepted(device.downloads.force_download(new_ids, []), "replacement start")
+        package_id = original["packageUUID"]
+        require_accepted(device.action("/downloadsV2/moveLinks", [new_ids, link_id, package_id]),
+                         "replacement move")
+        _wait_until_queued(device, new_ids, clock=clock, sleep=sleep, package_id=package_id)
+        # Set DEFAULT too: a Packagizer rule may have raised the new link.
+        if original["priority"] is not None:
+            set_download_priority(device, original["priority"], new_ids)
     except Exception as e:
         raise ReplacementError(
             f"Original link {link_id} was not removed: {e}. The replacement may be in "
@@ -508,4 +546,13 @@ def replace_download(device, link_id, url, *, clock=None, sleep=None):
         raise ReplacementError(
             f"Replacement was added, but removing original link {link_id} failed: {e}. "
             "Both entries may remain; inspect 'jd ls' and 'jd grabber' before retrying."
+        ) from e
+    try:
+        # Start only the replacement; do not resume the rest of the queue.
+        require_accepted(device.downloads.force_download(new_ids, []), "replacement start")
+    except Exception as e:
+        ids = " ".join(str(value) for value in new_ids)
+        raise ReplacementError(
+            f"Original link {link_id} was replaced, but starting the replacement failed: {e}. "
+            f"Run 'jd force {ids}'."
         ) from e

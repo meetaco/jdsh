@@ -128,10 +128,28 @@ def replacement_device(*availability, collecting=False):
     device.linkgrabber.query_links.return_value = [
         {'uuid': 1000 + index, 'availability': state} for index, state in enumerate(availability)
     ]
-    device.downloads.query_links.return_value = [
-        {'uuid': 1000 + index} for index in range(len(availability))
-    ]
+    model_queue(device, 123, [1000 + index for index in range(len(availability))])
     return device
+
+
+def model_queue(device, original_id, queued_ids, **original):
+    """Original link in package 5; queued links join it only after moveLinks."""
+    moved = []
+    package = {'uuid': 5, 'saveTo': '/dl/pkg'}
+
+    def action(path, params=()):
+        if path == '/downloadsV2/moveLinks':
+            moved.extend(params[0])
+
+    def query_links(params):
+        if 'linkUUIDs' in params[0]:
+            return [{'uuid': original_id, 'packageUUID': 5, 'priority': 'DEFAULT', **original}]
+        return [{'uuid': link_id, 'packageUUID': 5 if link_id in moved else 6}
+                for link_id in queued_ids]
+
+    device.action.side_effect = action
+    device.downloads.query_links.side_effect = query_links
+    device.downloads.query_packages.return_value = [package]
 
 
 def fake_time():
@@ -183,13 +201,40 @@ class ReplacementTests(unittest.TestCase):
         device = replacement_device('ONLINE')
         device.linkgrabber.move_to_downloadlist.return_value = False
         self.assert_original_kept(device, 'replacement confirm')
+
+    def test_refused_start_reports_how_to_start_the_replacement(self):
         device = replacement_device('ONLINE')
         device.downloads.force_download.return_value = False
-        self.assert_original_kept(device, 'replacement start')
+        with self.assertRaisesRegex(services.ReplacementError, "Run 'jd force 1000'"):
+            services.replace_download(device, '123', 'https://example.org', **fake_time())
+        device.downloads.remove_links.assert_called_once_with([123], [])
+
+    def test_replacement_joins_original_package_with_its_priority(self):
+        device = replacement_device('ONLINE')
+        model_queue(device, 123, [1000], priority='HIGH')
+        services.replace_download(device, '123', 'https://example.org', **fake_time())
+        self.assertEqual([c.args for c in device.action.call_args_list], [
+            ('/downloadsV2/moveLinks', [[1000], 123, 5]),
+            ('/downloadsV2/setPriority', ['HIGH', [1000], []]),
+        ])
+        device.downloads.remove_links.assert_called_once_with([123], [])
+
+    def test_unknown_original_adds_nothing(self):
+        device = replacement_device('ONLINE')
+        device.downloads.query_links.side_effect = None
+        device.downloads.query_links.return_value = []
+        self.assert_original_kept(device, 'not found')
+        device.linkgrabber.add_links.assert_not_called()
+
+    def test_move_into_package_that_does_nothing_keeps_original(self):
+        device = replacement_device('ONLINE')
+        device.action.side_effect = None
+        self.assert_original_kept(device, 'did not appear in the original package')
+        device.downloads.force_download.assert_not_called()
 
     def test_move_that_queues_nothing_keeps_original(self):
         device = replacement_device('ONLINE')
-        device.downloads.query_links.return_value = []
+        model_queue(device, 123, [])
         self.assert_original_kept(device, 'did not appear in the download queue')
         device.downloads.force_download.assert_not_called()
 
@@ -223,16 +268,21 @@ class ReplacementTests(unittest.TestCase):
         device.linkgrabber.add_links.assert_called_once_with([{
             'links': 'https://example.org', 'autostart': False,
             'packageName': 'Rep_123', 'assignJobID': True,
+            'destinationFolder': '/dl/pkg', 'overwritePackagizerRules': True,
         }])
         changes = [c for c in device.mock_calls if c[0] in (
             'linkgrabber.move_to_downloadlist', 'downloads.query_links',
-            'downloads.force_download', 'downloads.remove_links',
+            'action', 'downloads.force_download', 'downloads.remove_links',
         )]
         self.assertEqual(changes, [
+            call.downloads.query_links([{'priority': True, 'linkUUIDs': [123]}]),
             call.linkgrabber.move_to_downloadlist([1000, 1001], []),
             call.downloads.query_links([{'uuid': True, 'startAt': 0, 'maxResults': -1}]),
-            call.downloads.force_download([1000, 1001], []),
+            call.action('/downloadsV2/moveLinks', [[1000, 1001], 123, 5]),
+            call.downloads.query_links([{'uuid': True, 'startAt': 0, 'maxResults': -1}]),
+            call.action('/downloadsV2/setPriority', ['DEFAULT', [1000, 1001], []]),
             call.downloads.remove_links([123], []),
+            call.downloads.force_download([1000, 1001], []),
         ])
         device.downloadcontroller.start_downloads.assert_not_called()
 
@@ -316,7 +366,7 @@ class DebugAndStartupTests(unittest.TestCase):
             events.load.return_value = settings
             cli.main([])
         self.assertEqual(events.mock_calls, [
-            call.load(), call.client(settings), call.client().connect(), call.tui(events.client.return_value, console=None),
+            call.load(None), call.client(settings), call.client().connect(), call.tui(events.client.return_value, console=None),
         ])
 
     def test_replace_cli_failure_never_prints_success(self):

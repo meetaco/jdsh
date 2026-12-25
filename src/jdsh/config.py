@@ -3,6 +3,7 @@
 import configparser
 import ipaddress
 import math
+import os
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Optional, Tuple
 from .errors import ConfigError
 
 APP_KEY = "jd_shell_cli"
+CONFIG_ENV = "JDSH_CONFIG"
 
 try:
     VERSION = version("jdsh")
@@ -70,9 +72,13 @@ class Settings:
 def load_settings_with_source(path: Optional[Path] = None) -> Tuple[Settings, Optional[Path]]:
     """Load settings and return ``(settings, loaded_path)`` using one resolution path.
 
+    ``path`` wins over the ``JDSH_CONFIG`` environment variable; either one is
+    treated as an explicit request.
     Missing default files return ``(Settings(), None)``. An explicitly requested
     missing file, unreadable file or invalid preferred file raises ``ConfigError``.
     """
+    if path is None and os.environ.get(CONFIG_ENV):
+        path = Path(os.environ[CONFIG_ENV]).expanduser()
     if path is None:
         directory = Path.home() / ".config" / "jdsh"
         paths = [directory / "jdsh.conf", directory / "jdsh.config"]

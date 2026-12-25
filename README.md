@@ -175,7 +175,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 ### Commands Overview
 
 ```bash
-╭─ JDSH ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ JDSH v2.0.0 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                                                                                                  │
 │    Dashboard                                                                                                                                                                     │
 │    jd                                                                                   Launch the Interactive TUI                                                               │
@@ -212,6 +212,10 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 │    doctor              [--json]                                                         Diagnose configuration and JDownloader connectivity                                      │
 │    version                                                                              Show shell and core versions                                                             │
 │    help                                                                                 Show this help message                                                                   │
+│                                                                                                                                                                                  │
+│    Global options                                                                                                                                                                │
+│    --config            <path> [COMMAND]                                                 Read settings from this file (or set JDSH_CONFIG)                                        │
+│    --version (-V)                                                                       Show the shell version without connecting                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
   Usage: jd [COMMAND] [ARGS]...
@@ -285,8 +289,11 @@ must update their handling.
 `jd replace ID URL` adds the new URL to LinkGrabber without autostart and waits
 up to 60 seconds for JDownloader to finish crawling it. Only when every link
 from that URL has stayed online for 2 seconds does JDSH move them to the queue,
-confirm that they are there, force-start just those links, and remove the
-original entry. A large crawl running in LinkGrabber at the same time can make
+confirm that they are there, move them into the original link's package (so
+the package name and download directory are kept), copy the original link's
+priority, remove the original entry, and force-start just the new links. A
+file the original left on disk stays there, so JDownloader's "file already
+exists" setting applies to the replacement. A large crawl running in LinkGrabber at the same time can make
 this time out. If the URL is offline, cannot be
 confirmed online in time (some hosts never report availability), or any earlier
 step fails, the original is kept; inspect `jd grabber` and `jd ls` before
@@ -590,7 +597,7 @@ operation; long messages are shown on one line with an ellipsis.
 
 ## Development
 
-Run the local CI (lint, then tests on Python 3.8 and 3.13) before opening a pull request. It requires [uv](https://docs.astral.sh/uv/). The release workflow runs the same script before publishing.
+Run the local CI (lint, then tests on Python 3.10 and 3.13) before opening a pull request. It requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
 ./scripts/ci.sh
@@ -608,7 +615,9 @@ You may uncomment any line and change when you need.
 also supported when `jdsh.conf` is absent; the two files are not merged. Missing
 files use defaults, while unreadable or invalid files report an error. Existing
 files must contain a `[settings]` section; empty files and misspelled sections are
-errors. An empty `[settings]` section uses defaults and still takes precedence
+errors. To use another file, pass `jd --config PATH ...` before the command or
+set `JDSH_CONFIG=PATH` (an empty value is ignored); `--config` wins, and a missing file is then an error.
+An empty `[settings]` section uses defaults and still takes precedence
 over `jdsh.config`. Settings are loaded at startup rather than import time. `HOST` must be nonempty, `PORT`
 must be between 1 and 65535, and `REFRESH_RATE` and `TIMEOUT` must be finite and positive.
 Raise `TIMEOUT` if requests fail on a large queue or a slow tunnel. TUI polling has a minimum interval of 0.1
