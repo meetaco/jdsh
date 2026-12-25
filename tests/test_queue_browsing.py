@@ -219,7 +219,7 @@ class ReviewRegressionTests(unittest.TestCase):
             self.assertEqual(filter_links([link(1), link(2, host=None), link(3, host='')], hosts=[host]), [])
 
     def test_append_defaults_have_no_shared_mutable_list(self):
-        parser = arguments._build_parser()
+        parser = arguments._build_parser_with_commands()[0]
         empty = parser.parse_args(['ls'])
         self.assertIsNone(empty.state)
         self.assertIsNone(empty.host)
@@ -272,10 +272,3 @@ class ReviewRegressionTests(unittest.TestCase):
         rendering.render_packages(result, console=Console(file=output, width=180))
         self.assertIn('UNKNOWN', output.getvalue())
         self.assertIn('Unknown package name', output.getvalue())
-
-    def test_embedded_namespace_without_optional_flags_still_lists(self):
-        from types import SimpleNamespace
-        device = MagicMock()
-        device.downloads.query_links.return_value = []
-        cli.cmd_list(device, SimpleNamespace(), console=Console(file=io.StringIO()))
-        device.downloads.query_links.assert_called_once_with([LIST_LINK_STATE_QUERY.copy()])

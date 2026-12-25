@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from rich.console import Console
 
-from jdsh import cli
+from jdsh import arguments, cli, rendering
 
 
 class CommandHelpTests(unittest.TestCase):
@@ -60,7 +60,7 @@ class CommandHelpTests(unittest.TestCase):
         device = MagicMock()
         device.linkgrabber.query_packages.return_value = [{'uuid': 123}]
         output = io.StringIO()
-        cli.cmd_confirm(device, cli._parse_args(['confirm', '--all']), console=Console(file=output, width=120))
+        cli.cmd_confirm(device, arguments.parse_args(['confirm', '--all']), console=Console(file=output, width=120))
         self.assertIn('Submitted confirm request for 1 package ID.', output.getvalue())
         self.assertIn("jd start", output.getvalue())
         device.downloadcontroller.start_downloads.assert_not_called()
@@ -70,8 +70,6 @@ class CommandHelpTests(unittest.TestCase):
         from jdsh.errors import JDShError
 
         for bad_args in (
-            None,
-            argparse.Namespace(uuids=[], package=None),
             argparse.Namespace(uuids=[], package=None, all_links=False),
             argparse.Namespace(uuids=[1], package=None, all_links=True),
         ):
@@ -84,7 +82,7 @@ class CommandHelpTests(unittest.TestCase):
 
     def test_top_level_help_documents_explicit_confirm_all_requirement(self):
         output = io.StringIO()
-        cli.print_help(console=Console(file=output, width=160))
+        rendering.print_help(console=Console(file=output, width=160))
         normalized = ' '.join(output.getvalue().split())
         self.assertIn('or --all pending packages', normalized)
         self.assertNotIn('no IDs means all pending packages', normalized)

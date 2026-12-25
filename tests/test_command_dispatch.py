@@ -1,0 +1,61 @@
+"""Every CLI command must reach its handler with all the attributes it reads."""
+
+import io
+import unittest
+from unittest.mock import MagicMock, patch
+
+from jdsh import arguments, cli, config
+
+# Each command with no optional flags, then with the flags that change the path taken.
+COMMAND_LINES = [
+    "status", "status --json",
+    "list", "ls -d --json", "list --packages",
+    "show 1", "why 1", "check 1", "check 1 --force --json", "check --all",
+    "grabber", "grabber -d --json",
+    "confirm 1", "confirm --package 1", "confirm --all",
+    "add https://example.com",
+    "start", "stop", "clear", "pause", "pause off",
+    "accounts", "accounts --json", "accounts --refresh 1", "accounts --enable 1", "accounts --disable 1",
+    "version",
+    "enable 1", "disable 1", "resume 1", "force 1", "remove 1", "rm --package 1",
+    "reset 1 --yes", "priority high 1", "rename new-name --link 1", "rename new-name --package 1",
+    "directory /downloads --package 1", "replace 1 https://example.com",
+    "move-completed", "move-completed --disable", "move-completed --incomplete /a --completed /b",
+    "extensions status eventscripter", "extensions install eventscripter",
+    "extensions enable eventscripter", "extensions disable eventscripter",
+]
+
+
+class CommandDispatchTests(unittest.TestCase):
+    def test_every_command_is_listed(self):
+        commands = set(arguments._build_parser_with_commands()[1]) - {"help", "doctor"}
+        self.assertEqual({line.split()[0] for line in COMMAND_LINES}, commands)
+
+    def test_every_command_line_dispatches(self):
+        boundaries = ("accounts", "extensions", "move_completed", "rendering", "url_inputs")
+        services = MagicMock()
+        services.download_status.return_value = ("RUNNING", [])
+        patches = [patch.object(cli, name, MagicMock()) for name in boundaries]
+        patches += [
+            patch.object(cli, "services", services),
+            patch.object(cli, "JDClient"),
+            patch.object(cli.config, "load_settings", return_value=config.Settings()),
+        ]
+        for active in patches:
+            active.start()
+            self.addCleanup(active.stop)
+
+        for line in COMMAND_LINES:
+            with self.subTest(command=line), patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                try:
+                    cli.main(line.split())
+                except SystemExit:
+                    self.fail(stderr.getvalue())
+
+    def test_invalid_ids_exit_two_with_the_validator_message(self):
+        for argv in (["enable", "x"], ["accounts", "--refresh", "x"]):
+            with self.subTest(argv=argv), patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                with self.assertRaises(SystemExit) as caught:
+                    arguments.parse_args(argv)
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("ID", stderr.getvalue())

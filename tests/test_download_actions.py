@@ -193,7 +193,6 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_actual_sdk_with_recording_transport_uses_correct_endpoints(self):
         from myjdapi.myjdapi import Downloads
-        from types import SimpleNamespace
         class Transport:
             def __init__(self):
                 self.requests = []
@@ -212,11 +211,6 @@ class ReviewRegressionTests(unittest.TestCase):
             selection = services.apply_download_action(device, action, [1], [3])
             self.assertEqual(device.requests, [(endpoint, params)])
             self.assertEqual(selection.link_ids, (1,))
-        # Older embedded callers omit package; both CLI handlers support them.
-        device = MagicMock()
-        cli.cmd_download_action(device, SimpleNamespace(command='enable', uuids=[1]),
-                                console=Console(file=io.StringIO()))
-        device.downloads.set_enabled.assert_called_once_with(True, [1], [])
 
     def test_replacement_invalid_id_has_no_partial_mutation(self):
         device = MagicMock()

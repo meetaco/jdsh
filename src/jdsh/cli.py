@@ -9,13 +9,9 @@ from .queue_view import normalize_search
 from .client import JDClient
 
 
-def print_help(*, console=None):
-    rendering.print_help(console=console)
-
-
 def _emit(args, payload, renderer, **kwargs):
     """Print ``payload`` as JSON when ``--json`` was given, else render it."""
-    if getattr(args, "as_json", False):
+    if args.as_json:
         rendering.render_json(payload)
     else:
         renderer(payload, **kwargs)
@@ -27,7 +23,7 @@ def _count_label(count, noun):
 
 def cmd_status(device, args, *, console=None):
     state, links = services.download_status(device)
-    if getattr(args, "as_json", False):
+    if args.as_json:
         active, enabled_unfinished = stats.partition_links(links)
         summary = stats.summarize_transfers(active)
         rendering.render_json({
@@ -50,13 +46,13 @@ def cmd_show(device, args, *, console=None):
 
 
 def cmd_check(device, args, *, console=None):
-    if getattr(args, "all_links", False):
+    if args.all_links:
         payload = services.check_all_downloads(device)
         _emit(args, payload, rendering.render_check_all, console=console)
         return
 
     try:
-        payload = services.check_download(device, args.id, force=getattr(args, "force", False))
+        payload = services.check_download(device, args.id, force=args.force)
     except services.CheckActionError as error:
         _emit(args, error.result, rendering.render_check, console=console)
         raise
@@ -69,31 +65,29 @@ def cmd_why(device, args, *, console=None):
 
 
 def cmd_list(device, args, *, console=None):
-    # Accept older embedded callers whose namespace only has the detail flag.
-    detail = getattr(args, "detail", False)
     options = {
-        "search": normalize_search(getattr(args, "search", None)),
-        "states": getattr(args, "state", None) or (),
-        "hosts": getattr(args, "host", None) or (),
-        "sort": getattr(args, "sort", None),
-        "reverse": getattr(args, "reverse", False),
+        "search": normalize_search(args.search),
+        "states": args.state or (),
+        "hosts": args.host or (),
+        "sort": args.sort,
+        "reverse": args.reverse,
     }
     filtered = options["search"] is not None or bool(options["states"] or options["hosts"])
-    if getattr(args, "packages", False):
+    if args.packages:
         packages = services.list_download_packages(device, **options)
         _emit(args, packages, rendering.render_packages, filtered=filtered, console=console)
     else:
-        links = services.list_downloads(device, detail=detail, **options)
-        _emit(args, links, rendering.render_list, detail=detail, filtered=filtered, console=console)
+        links = services.list_downloads(device, detail=args.detail, **options)
+        _emit(args, links, rendering.render_list, detail=args.detail, filtered=filtered, console=console)
 
 
 def cmd_grabber(device, args, *, console=None):
-    detail = getattr(args, "detail", False) or getattr(args, "as_json", False)
-    options = {"detail": detail, "search": normalize_search(getattr(args, "search", None)),
-               "hosts": getattr(args, "host", None) or (),
-               "availability": getattr(args, "availability", None) or (),
-               "package_ids": getattr(args, "package", None) or (),
-               "job_ids": getattr(args, "job", None) or ()}
+    detail = args.detail or args.as_json
+    options = {"detail": detail, "search": normalize_search(args.search),
+               "hosts": args.host or (),
+               "availability": args.availability or (),
+               "package_ids": args.package or (),
+               "job_ids": args.job or ()}
     links = services.list_grabber_links(device, **options)
     filtered = options["search"] is not None or any(bool(options[key]) for key in ("hosts", "availability", "package_ids", "job_ids"))
     _emit(args, links, rendering.render_grabber, detail=detail, filtered=filtered, console=console)
@@ -102,7 +96,7 @@ def cmd_grabber(device, args, *, console=None):
 def cmd_add(device, args, *, console=None):
     links = url_inputs.collect_links(
         args.urls,
-        file_path=getattr(args, "file", None),
+        file_path=args.file,
         use_clipboard=args.clipboard,
     )
     job_id = services.add_to_grabber(device, links)
@@ -119,8 +113,8 @@ def cmd_add(device, args, *, console=None):
 
 
 def cmd_confirm(device, args, *, console=None):
-    links, packages = getattr(args, "uuids", None) or (), getattr(args, "package", None) or ()
-    all_links = bool(getattr(args, "all_links", False))
+    links, packages = args.uuids or (), args.package or ()
+    all_links = args.all_links
     if all_links and (links or packages):
         raise JDShError("--all cannot be combined with link IDs or --package ID")
     if links or packages:
@@ -138,7 +132,7 @@ def cmd_confirm(device, args, *, console=None):
 
 
 def cmd_remove(device, args, *, console=None):
-    selection = services.remove_downloads(device, args.uuids, getattr(args, "package", None) or ())
+    selection = services.remove_downloads(device, args.uuids, args.package or ())
     _render_selection_request("remove", selection, console=console)
 
 
@@ -150,7 +144,7 @@ def _render_selection_request(action, selection, *, console=None):
 
 def cmd_download_action(device, args, *, console=None):
     selection = services.apply_download_action(
-        device, args.command, args.uuids, getattr(args, "package", None) or (),
+        device, args.command, args.uuids, args.package or (),
     )
     _render_selection_request(args.command, selection, console=console)
 
@@ -187,14 +181,14 @@ def cmd_simple(device, args, *, console=None):
 
 
 def cmd_pause(device, args, *, console=None):
-    paused = getattr(args, "state", "on") == "on"
+    paused = args.state == "on"
     services.pause_downloads(device, paused=paused)
     rendering.render_message("Command executed: pause" if paused else "Command executed: unpause", console=console)
 
 
 def cmd_accounts(device, args, *, console=None):
     for action in ("refresh", "enable", "disable"):
-        ids = getattr(args, action, None)
+        ids = getattr(args, action)
         if ids:
             submitted = accounts.apply_account_action(device, action, ids)
             count = _count_label(len(submitted), "account ID")
@@ -206,7 +200,7 @@ def cmd_accounts(device, args, *, console=None):
 
 def cmd_extensions(device, args, *, console=None):
     if args.action == "install":
-        payload = extensions.install_extension(device, args.id, restart=getattr(args, "restart", False))
+        payload = extensions.install_extension(device, args.id, restart=args.restart)
     elif args.action in ("enable", "disable"):
         payload = extensions.set_extension_enabled(device, args.id, args.action == "enable")
     else:
@@ -222,16 +216,16 @@ def cmd_extensions(device, args, *, console=None):
 
 
 def cmd_move_completed(device, args, *, console=None):
-    if getattr(args, "disable", False):
+    if args.disable:
         payload = move_completed.disable_move_completed(device)
-    elif getattr(args, "incomplete", None) is not None and getattr(args, "completed", None) is not None:
+    elif args.incomplete is not None and args.completed is not None:
         payload = move_completed.configure_move_completed(
             device,
             args.incomplete,
             args.completed,
-            set_default_folder=not getattr(args, "keep_default", False),
-            preserve_history=not getattr(args, "keep_cleanup", False),
-            include_archives=getattr(args, "include_archives", False),
+            set_default_folder=not args.keep_default,
+            preserve_history=not args.keep_cleanup,
+            include_archives=args.include_archives,
         )
     else:
         payload = move_completed.get_move_completed_status(device)
@@ -256,11 +250,6 @@ def cmd_doctor(args, *, console=None):
         raise SystemExit(1)
 
 
-def _parse_args(argv):
-    """Compatibility entry point; argument parsing lives in arguments."""
-    return arguments.parse_args(argv)
-
-
 def _execute(action, *args):
     """Present operation failures at the CLI boundary; preserve parser exits."""
     try:
@@ -273,11 +262,11 @@ def _execute(action, *args):
 
 def _main(argv, console=None):
     if argv in (["-h"], ["--help"]):
-        print_help(console=console)
+        rendering.print_help(console=console)
         return
-    args = _parse_args(argv) if argv else None
+    args = arguments.parse_args(argv) if argv else None
     if args is not None and args.command in ["help", None]:
-        print_help(console=console)
+        rendering.print_help(console=console)
         return
     if args is not None and args.command == "doctor":
         cmd_doctor(args, console=console)

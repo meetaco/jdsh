@@ -103,7 +103,7 @@ class CLIErrorTests(unittest.TestCase):
     def test_help_does_not_load_settings_or_create_client(self):
         for argv in (['help'], ['--help']):
             with self.subTest(argv=argv), patch.object(cli.config, 'load_settings') as load, \
-                 patch.object(cli, 'JDClient') as client, patch.object(cli, 'print_help') as help:
+                 patch.object(cli, 'JDClient') as client, patch.object(cli.rendering, 'print_help') as help:
                 cli.main(argv)
                 load.assert_not_called()
                 client.assert_not_called()
@@ -150,8 +150,8 @@ class TUIErrorTests(unittest.TestCase):
     def test_poll_failure_provides_visible_reason_and_can_recover(self):
         client = MagicMock()
         client.fetch_stats.side_effect = [StatsError('offline'), ('STOPPED', [], [])]
-        self.assertEqual(tui._poll_stats(client), ('ERROR', [], [], 'ERROR: offline'))
-        self.assertEqual(tui._poll_stats(client), ('STOPPED', [], [], None))
+        self.assertEqual(tui.tui_runtime.poll_stats(client), ('ERROR', [], [], 'ERROR: offline'))
+        self.assertEqual(tui.tui_runtime.poll_stats(client), ('STOPPED', [], [], None))
 
     def test_toggle_failure_is_rendered_instead_of_discarded(self):
         client = MagicMock()
@@ -249,7 +249,7 @@ class DebugAndStartupTests(unittest.TestCase):
 
     def test_dispatch_reports_missing_handler_explicitly(self):
         from types import SimpleNamespace
-        with patch.object(cli, '_parse_args', return_value=SimpleNamespace(command='future')), \
+        with patch.object(cli.arguments, 'parse_args', return_value=SimpleNamespace(command='future')), \
              patch.object(cli.config, 'load_settings', return_value=config.Settings()), \
              patch.object(cli, 'JDClient'), patch('sys.stderr', new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit):
@@ -261,6 +261,6 @@ class DebugAndStartupTests(unittest.TestCase):
         client.fetch_stats.side_effect = StatsError('offline')
         with patch.dict('os.environ', {'JDSH_DEBUG': '1'}), patch('sys.stderr', new_callable=io.StringIO) as stderr:
             with cli._debug_logging():
-                self.assertEqual(tui._poll_stats(client)[0], 'ERROR')
+                self.assertEqual(tui.tui_runtime.poll_stats(client)[0], 'ERROR')
         self.assertIn('Polling failed', stderr.getvalue())
         self.assertIn('StatsError: offline', stderr.getvalue())

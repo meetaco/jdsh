@@ -1,12 +1,11 @@
 import io
 import json
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 from rich.console import Console
 
-from jdsh import cli, rendering, services
+from jdsh import arguments, cli, rendering, services
 from jdsh.client import CHECK_LINK_STATE_QUERY, start_online_status_check
 
 
@@ -49,7 +48,7 @@ class CheckCommandTests(unittest.TestCase):
         with patch.object(rendering, "Console", return_value=console), \
              patch.object(services.time, "monotonic", side_effect=[0.0, 0.1, 0.2, 0.3]), \
              patch.object(services.time, "sleep"):
-            cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, as_json=False))
+            cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123"]))
 
         self.assertEqual(device.downloads.query_links.call_args_list, [
             call([self.check_query(123)]),
@@ -77,7 +76,7 @@ class CheckCommandTests(unittest.TestCase):
         with patch.object(services.time, "monotonic", side_effect=times), \
              patch.object(services.time, "sleep"), \
              patch("sys.stdout", new_callable=io.StringIO) as stdout:
-            cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, as_json=True))
+            cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123", "--json"]))
 
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["availableStatus"]["id"], "TRUE")
@@ -90,7 +89,7 @@ class CheckCommandTests(unittest.TestCase):
         with patch.object(services.time, "monotonic", side_effect=[0.0, 1.1]), \
              patch.object(services.time, "sleep"), \
              patch("sys.stdout", new_callable=io.StringIO):
-            cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, force=True, as_json=True))
+            cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123", "--force", "--json"]))
 
         device.downloads.force_download.assert_called_once_with([123], [])
 
@@ -104,7 +103,7 @@ class CheckCommandTests(unittest.TestCase):
                 with patch.object(services.time, "monotonic", side_effect=[0.0, 1.1]), \
                      patch.object(services.time, "sleep"), \
                      patch("sys.stdout", new_callable=io.StringIO):
-                    cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, force=True, as_json=True))
+                    cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123", "--force", "--json"]))
                 device.downloads.force_download.assert_not_called()
 
     def test_force_flag_skips_completed_link(self):
@@ -113,7 +112,7 @@ class CheckCommandTests(unittest.TestCase):
         with patch.object(services.time, "monotonic", side_effect=[0.0, 1.1]), \
              patch.object(services.time, "sleep"), \
              patch("sys.stdout", new_callable=io.StringIO):
-            cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, force=True, as_json=True))
+            cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123", "--force", "--json"]))
         device.downloads.force_download.assert_not_called()
 
     def test_force_failure_still_renders_refreshed_availability(self):
@@ -128,7 +127,7 @@ class CheckCommandTests(unittest.TestCase):
              patch.object(services.time, "sleep"), \
              patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, force=True, as_json=False))
+                cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123", "--force"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("TRUE (Online)", output.getvalue())
@@ -140,7 +139,7 @@ class CheckCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_check, device, SimpleNamespace(id=999, as_json=False))
+                cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "999"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Download link ID not found: 999", stderr.getvalue())
@@ -153,7 +152,7 @@ class CheckCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, as_json=False))
+                cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Failed to start online status check", stderr.getvalue())
@@ -172,7 +171,7 @@ class CheckCommandTests(unittest.TestCase):
              patch.object(services.time, "sleep"), \
              patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_check, device, SimpleNamespace(id=123, as_json=False))
+                cli._execute(cli.cmd_check, device, arguments.parse_args(["check", "123"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("timed out after 0.5s", stderr.getvalue())
@@ -190,7 +189,7 @@ class CheckCommandTests(unittest.TestCase):
             cli._execute(
                 cli.cmd_check,
                 device,
-                SimpleNamespace(id=None, all_links=True, as_json=False),
+                arguments.parse_args(["check", "--all"]),
             )
 
         device.downloads.query_links.assert_called_once_with([{"uuid": True}])
@@ -211,7 +210,7 @@ class CheckCommandTests(unittest.TestCase):
             cli._execute(
                 cli.cmd_check,
                 device,
-                SimpleNamespace(id=None, all_links=True, as_json=True),
+                arguments.parse_args(["check", "--all", "--json"]),
             )
 
         payload = json.loads(stdout.getvalue())
@@ -229,7 +228,7 @@ class CheckCommandTests(unittest.TestCase):
             cli._execute(
                 cli.cmd_check,
                 device,
-                SimpleNamespace(id=None, all_links=True, as_json=False),
+                arguments.parse_args(["check", "--all"]),
             )
 
         self.assertIn("No download links to check", stdout.getvalue())
@@ -244,7 +243,7 @@ class CheckCommandTests(unittest.TestCase):
                 cli._execute(
                     cli.cmd_check,
                     device,
-                    SimpleNamespace(id=None, all_links=True, as_json=False),
+                    arguments.parse_args(["check", "--all"]),
                 )
 
         self.assertEqual(ctx.exception.code, 1)
@@ -261,7 +260,7 @@ class CheckCommandTests(unittest.TestCase):
                 cli._execute(
                     cli.cmd_check,
                     device,
-                    SimpleNamespace(id=None, all_links=True, as_json=False),
+                    arguments.parse_args(["check", "--all"]),
                 )
 
         self.assertEqual(ctx.exception.code, 1)

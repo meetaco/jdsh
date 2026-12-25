@@ -5,7 +5,7 @@ import io
 import unittest
 from unittest.mock import MagicMock, patch
 
-from jdsh import cli, clipboard, url_inputs
+from jdsh import arguments, cli, clipboard, url_inputs
 from jdsh.errors import JDShError
 
 
@@ -107,7 +107,7 @@ class URLInputTests(unittest.TestCase):
             raise error
 
         device, console = MagicMock(), MagicMock()
-        args = cli._parse_args(["add", "https://pos.example", "--clipboard"])
+        args = arguments.parse_args(["add", "https://pos.example", "--clipboard"])
         stdout, stderr = io.StringIO(), io.StringIO()
         with patch.object(clipboard, "read_clipboard_links", side_effect=read_clipboard), \
              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):

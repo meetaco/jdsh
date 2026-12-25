@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from rich.console import Console
 
-from jdsh import cli, clipboard, services
+from jdsh import arguments, cli, clipboard, services
 from jdsh.errors import ServiceError
 
 
@@ -103,7 +103,7 @@ class UrlSecurityTests(unittest.TestCase):
         device.linkgrabber.add_links.return_value = {"id": 42}
         buf = io.StringIO()
         console = Console(file=buf, force_terminal=False, width=120)
-        args = cli._parse_args(["add", "--clipboard"])
+        args = arguments.parse_args(["add", "--clipboard"])
         with patch.object(
             clipboard,
             "read_clipboard_links",

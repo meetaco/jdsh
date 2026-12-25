@@ -1,12 +1,11 @@
 import io
 import json
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 from rich.console import Console
 
-from jdsh import cli, rendering
+from jdsh import arguments, cli, rendering
 from jdsh.client import (
     DOWNLOAD_LINK_STATE_QUERY,
     DOWNLOAD_PACKAGE_STATE_QUERY,
@@ -71,7 +70,7 @@ class ShowCommandTests(unittest.TestCase):
         self.assertEqual(device.action.call_args_list, expected)
 
     def test_parser_accepts_ls_link_id_and_json(self):
-        args = cli._parse_args(["show", "123", "--json"])
+        args = arguments.parse_args(["show", "123", "--json"])
 
         self.assertEqual(args.command, "show")
         self.assertEqual(args.id, 123)
@@ -83,7 +82,7 @@ class ShowCommandTests(unittest.TestCase):
         console = Console(file=output, force_terminal=False, width=200)
 
         with patch.object(rendering, "Console", return_value=console):
-            cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=False))
+            cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123"]))
 
         device.downloads.query_links.assert_called_once_with([self.show_query(123)])
         device.downloads.query_packages.assert_called_once_with([self.package_query(999)])
@@ -104,7 +103,7 @@ class ShowCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_show, device, SimpleNamespace(id=999, as_json=False))
+                cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "999"]))
 
         device.downloads.query_links.assert_called_once_with([self.show_query(999)])
         self.assertEqual(ctx.exception.code, 1)
@@ -116,7 +115,7 @@ class ShowCommandTests(unittest.TestCase):
         device = self.build_device()
 
         with patch("sys.stdout", new_callable=io.StringIO) as stdout:
-            cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=True))
+            cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123", "--json"]))
 
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["link"]["uuid"], 123)
@@ -129,7 +128,7 @@ class ShowCommandTests(unittest.TestCase):
         device.downloads.query_links.return_value = [{"uuid": 123, "name": "orphan.bin"}]
 
         with patch("sys.stdout", new_callable=io.StringIO) as stdout:
-            cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=True))
+            cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123", "--json"]))
 
         self.assertIsNone(json.loads(stdout.getvalue())["package"])
         device.downloads.query_packages.assert_not_called()
@@ -142,7 +141,7 @@ class ShowCommandTests(unittest.TestCase):
         console = Console(file=output, force_terminal=False, width=200)
 
         with patch.object(rendering, "Console", return_value=console):
-            cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=False))
+            cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123"]))
 
         rendered = output.getvalue()
         self.assertIn("Package", rendered)
@@ -156,7 +155,7 @@ class ShowCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=False))
+                cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Failed to query parent package", stderr.getvalue())
@@ -168,7 +167,7 @@ class ShowCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=False))
+                cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Failed to query download URLs", stderr.getvalue())
@@ -179,7 +178,7 @@ class ShowCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_show, device, SimpleNamespace(id=123, as_json=False))
+                cli._execute(cli.cmd_show, device, arguments.parse_args(["show", "123"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Failed to query download link", stderr.getvalue())

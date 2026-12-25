@@ -1,12 +1,11 @@
 import io
 import json
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from rich.console import Console
 
-from jdsh import cli, rendering
+from jdsh import arguments, cli, rendering
 from jdsh.client import DOWNLOAD_LINK_STATE_QUERY
 from jdsh.diagnostics import diagnose_link
 
@@ -101,7 +100,7 @@ class WhyCommandTests(unittest.TestCase):
         return device
 
     def test_parser_accepts_why_json(self):
-        args = cli._parse_args(["why", "123", "--json"])
+        args = arguments.parse_args(["why", "123", "--json"])
         self.assertEqual(args.command, "why")
         self.assertEqual(args.id, 123)
         self.assertTrue(args.as_json)
@@ -112,7 +111,7 @@ class WhyCommandTests(unittest.TestCase):
         console = Console(file=output, force_terminal=False, width=200)
 
         with patch.object(rendering, "Console", return_value=console):
-            cli._execute(cli.cmd_why, device, SimpleNamespace(id=123, as_json=False))
+            cli._execute(cli.cmd_why, device, arguments.parse_args(["why", "123"]))
 
         device.downloads.query_links.assert_called_once_with([self.query(123)])
         device.downloadcontroller.get_current_state.assert_called_once_with()
@@ -126,7 +125,7 @@ class WhyCommandTests(unittest.TestCase):
         device = self.build_device()
 
         with patch("sys.stdout", new_callable=io.StringIO) as stdout:
-            cli._execute(cli.cmd_why, device, SimpleNamespace(id=123, as_json=True))
+            cli._execute(cli.cmd_why, device, arguments.parse_args(["why", "123", "--json"]))
 
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["controllerState"], "RUNNING")
@@ -139,7 +138,7 @@ class WhyCommandTests(unittest.TestCase):
         device.downloadcontroller.get_current_state.side_effect = RuntimeError("unavailable")
 
         with patch("sys.stdout", new_callable=io.StringIO) as stdout:
-            cli._execute(cli.cmd_why, device, SimpleNamespace(id=123, as_json=True))
+            cli._execute(cli.cmd_why, device, arguments.parse_args(["why", "123", "--json"]))
 
         payload = json.loads(stdout.getvalue())
         self.assertIsNone(payload["controllerState"])
@@ -151,7 +150,7 @@ class WhyCommandTests(unittest.TestCase):
 
         with patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
-                cli._execute(cli.cmd_why, device, SimpleNamespace(id=999, as_json=False))
+                cli._execute(cli.cmd_why, device, arguments.parse_args(["why", "999"]))
 
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("Download link ID not found: 999", stderr.getvalue())
