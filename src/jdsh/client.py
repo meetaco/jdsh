@@ -4,7 +4,7 @@ from myjdapi import Myjdapi
 from . import config
 from .diagnostics import is_controller_active
 from .stats import partition_links
-from .errors import JDConnectionError, ServiceError, StatsError
+from .errors import JDConnectionError, ServiceError, StatsError, require_accepted
 
 
 COMPACT_LINK_STATE_QUERY = {
@@ -182,8 +182,9 @@ class JDClient:
         action = "stop" if is_controller_active(current_state) else "start"
         try:
             if action == "stop":
-                self.device.downloadcontroller.stop_downloads()
+                result = self.device.downloadcontroller.stop_downloads()
             else:
-                self.device.downloadcontroller.start_downloads()
+                result = self.device.downloadcontroller.start_downloads()
+            require_accepted(result, action)
         except Exception as e:
             raise ServiceError(f"Failed to {action} downloads: {e}") from e

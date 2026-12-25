@@ -3,7 +3,6 @@
 from typing import Optional, Tuple
 
 from . import services
-from .client import start_online_status_check
 from .errors import ServiceError
 
 TUI_ACTION_KEYS = frozenset({"e", "r", "f", "c"})
@@ -34,9 +33,7 @@ def execute_link_action(device, action_name: str, link_id) -> None:
             services.apply_download_action(device, action_name, [link_id])
             return
         if action_name == "check":
-            result = start_online_status_check(device, [link_id])
-            if result is False:
-                raise ServiceError("JDownloader did not accept the check request")
+            services.request_online_check(device, [link_id])
             return
         raise ServiceError(f"Unsupported TUI action: {action_name}")
     except ServiceError:

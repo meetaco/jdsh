@@ -1,6 +1,7 @@
 """Configure JDownloader incomplete/completed download directory automation."""
 
 import json
+import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import extensions
@@ -165,18 +166,29 @@ def _upsert_managed_script(scripts: List[Any], new_entry: Dict[str, Any]) -> Lis
 
 
 def _apply_config_updates(device, updates: List[Tuple[Dict[str, Any], Any, Any, str]]) -> None:
-    """Write (entry, previous, new, description) updates; restore applied ones on failure."""
+    """Write (entry, previous, new, description) updates; restore applied ones on failure.
+
+    A setting that cannot be restored is named in the raised error, because it
+    keeps its new value.
+    """
     applied: List[Tuple[Dict[str, Any], Any, str]] = []
     try:
         for entry, previous_value, new_value, description in updates:
             _set_config_entry(device, entry, new_value, description)
             applied.append((entry, previous_value, description))
-    except Exception:
+    except Exception as error:
+        unrestored = []
         for entry, previous_value, description in reversed(applied):
             try:
                 _set_config_entry(device, entry, previous_value, f"rollback {description}")
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Rollback of %s failed", description, exc_info=True)
+                unrestored.append(description)
+        if unrestored:
+            raise ServiceError(
+                f"{error}. Rollback also failed, so these settings still have their new values: "
+                f"{', '.join(unrestored)}. Check them in JDownloader before retrying."
+            ) from error
         raise
 
 
