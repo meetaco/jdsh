@@ -226,6 +226,54 @@ def get_move_completed_status(device) -> Dict[str, Any]:
     }
 
 
+def _build_config_updates(
+    scripts_entry, existing_scripts, enabled_entry, default_folder_entry, cleanup_entry,
+    incomplete: str, completed: str, *, set_default_folder: bool, preserve_history: bool,
+    include_archives: bool,
+) -> List[Tuple[Dict[str, Any], Any, Any, str]]:
+    """Return the (entry, previous, new, description) writes, riskiest first."""
+    new_script_entry: Dict[str, Any] = {
+        "name": MANAGED_SCRIPT_NAME,
+        "enabled": True,
+        "eventTrigger": EVENT_TRIGGER_PACKAGE_FINISHED,
+        "eventTriggerSettings": {"isSynchronous": False},
+        "script": build_event_script(incomplete, completed, include_archives=include_archives),
+    }
+    updates: List[Tuple[Dict[str, Any], Any, Any, str]] = [
+        (scripts_entry, existing_scripts, _upsert_managed_script(existing_scripts, new_script_entry),
+         "EventScripter.Scripts"),
+    ]
+    if enabled_entry is not None and not bool(enabled_entry.get("value")):
+        updates.append((enabled_entry, enabled_entry.get("value"), True, "EventScripter.Enabled"))
+    if preserve_history:
+        updates.append((cleanup_entry, cleanup_entry.get("value"), CLEANUP_NEVER, "CleanupAfterDownloadAction"))
+    if set_default_folder:
+        updates.append((default_folder_entry, default_folder_entry.get("value"), incomplete, "DefaultDownloadFolder"))
+    return updates
+
+
+def _enable_via_extensions_api(device) -> Tuple[Optional[bool], bool]:
+    """Enable Event Scripter on builds without an ``Enabled`` config key.
+
+    Returns (enabled state afterwards, whether a restart is recommended). An
+    unknown state (``None``) is also acted on, so it cannot silently stay
+    disabled. The config writes are already applied and idempotent, so a failure
+    is reported with the command that finishes the job.
+    """
+    was_enabled = _extension_enabled_fallback(device)
+    if was_enabled is True:
+        return True, False
+    try:
+        outcome = extensions.set_extension_enabled(device, EVENT_SCRIPTER_EXTENSION_ID, True)
+    except Exception as error:
+        raise ServiceError(
+            f"Move-completed settings were applied, but Event Scripter could not be enabled ({error}). "
+            f"Run 'jd extensions enable {EVENT_SCRIPTER_EXTENSION_ID}' and restart JDownloader."
+        ) from error
+    enabled_after = True if outcome["action"] in ("enabled", "unchanged") else None
+    return enabled_after, outcome["action"] in ("enabled", "pending")
+
+
 def configure_move_completed(
     device,
     incomplete: str,
@@ -246,8 +294,6 @@ def configure_move_completed(
         )
 
     existing_scripts = _extract_scripts(scripts_entry)
-    es_was_enabled = bool(enabled_entry.get("value")) if enabled_entry is not None else None
-
     default_folder_entry, cleanup_entry = _query_general_settings(device)
 
     if set_default_folder and default_folder_entry is None:
@@ -255,50 +301,16 @@ def configure_move_completed(
     if preserve_history and cleanup_entry is None:
         raise ServiceError("JDownloader GeneralSettings.CleanupAfterDownloadAction setting was not found")
 
-    script_text = build_event_script(incomplete, completed, include_archives=include_archives)
-    new_script_entry: Dict[str, Any] = {
-        "name": MANAGED_SCRIPT_NAME,
-        "enabled": True,
-        "eventTrigger": EVENT_TRIGGER_PACKAGE_FINISHED,
-        "eventTriggerSettings": {"isSynchronous": False},
-        "script": script_text,
-    }
+    _apply_config_updates(device, _build_config_updates(
+        scripts_entry, existing_scripts, enabled_entry, default_folder_entry, cleanup_entry,
+        incomplete, completed, set_default_folder=set_default_folder,
+        preserve_history=preserve_history, include_archives=include_archives,
+    ))
 
-    updated_scripts = _upsert_managed_script(existing_scripts, new_script_entry)
-
-    # Apply the most failure-prone Event Scripter updates first.
-    updates: List[Tuple[Dict[str, Any], Any, Any, str]] = [
-        (scripts_entry, existing_scripts, updated_scripts, "EventScripter.Scripts"),
-    ]
-    enable_es_changed = enabled_entry is not None and not bool(enabled_entry.get("value"))
-    if enable_es_changed:
-        updates.append((enabled_entry, enabled_entry.get("value"), True, "EventScripter.Enabled"))
-    if preserve_history:
-        updates.append((cleanup_entry, cleanup_entry.get("value"), CLEANUP_NEVER, "CleanupAfterDownloadAction"))
-    if set_default_folder:
-        updates.append((default_folder_entry, default_folder_entry.get("value"), incomplete, "DefaultDownloadFolder"))
-
-    _apply_config_updates(device, updates)
-
-    # Builds without an ``Enabled`` config key: use the extensions API instead.
-    # The config writes above are already applied and idempotent, so a failure
-    # here is reported with the command that finishes the job. An unknown state
-    # (``None``) is also acted on, so it cannot silently stay disabled.
-    es_enabled_after: Optional[bool] = True if enabled_entry is not None else None
     if enabled_entry is None:
-        es_was_enabled = _extension_enabled_fallback(device)
-        es_enabled_after = es_was_enabled
-        if es_was_enabled is not True:
-            try:
-                outcome = extensions.set_extension_enabled(device, EVENT_SCRIPTER_EXTENSION_ID, True)
-            except Exception as error:
-                raise ServiceError(
-                    f"Move-completed settings were applied, but Event Scripter could not be enabled ({error}). "
-                    f"Run 'jd extensions enable {EVENT_SCRIPTER_EXTENSION_ID}' and restart JDownloader."
-                ) from error
-            es_enabled_after = True if outcome["action"] in ("enabled", "unchanged") else None
-            enable_es_changed = outcome["action"] in ("enabled", "pending")
-            es_was_enabled = False if enable_es_changed else es_was_enabled
+        es_enabled_after, restart_recommended = _enable_via_extensions_api(device)
+    else:
+        es_enabled_after, restart_recommended = True, not bool(enabled_entry.get("value"))
 
     return {
         "action": "configured",
@@ -317,7 +329,7 @@ def configure_move_completed(
         "cleanupAfterDownloadUpdated": bool(preserve_history),
         "eventScripterInstalled": True,
         "eventScripterEnabled": es_enabled_after,
-        "restartRecommended": bool(enable_es_changed and es_was_enabled is False),
+        "restartRecommended": restart_recommended,
         "scriptName": MANAGED_SCRIPT_NAME,
     }
 
