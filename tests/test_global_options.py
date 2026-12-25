@@ -33,6 +33,18 @@ class SettingsSelectionTests(unittest.TestCase):
             self.assertEqual(config.load_settings().port, 1111)
             self.assertEqual(config.load_settings(self.second).port, 2222)
 
+    def test_empty_environment_value_is_ignored(self):
+        with patch.dict(os.environ, {"JDSH_CONFIG": ""}), \
+                patch.object(config.Path, "home", return_value=self.first.parent):
+            self.assertEqual(config.load_settings(), config.Settings())
+
+    def test_config_option_reaches_doctor(self):
+        report = {"ok": True}
+        with patch.object(cli.doctor, "run_doctor", return_value=report) as doctor, \
+                patch.object(cli.rendering, "render_doctor"):
+            run(["--config", str(self.first), "doctor"])
+        self.assertEqual(doctor.call_args.kwargs["settings_path"], self.first)
+
     def test_missing_environment_file_is_an_error(self):
         with patch.dict(os.environ, {"JDSH_CONFIG": str(self.first) + ".missing"}):
             with self.assertRaises(ConfigError):
@@ -57,6 +69,15 @@ class SettingsSelectionTests(unittest.TestCase):
 
 
 class VersionTests(unittest.TestCase):
+    def test_command_reports_a_missing_settings_file(self):
+        with patch.object(cli, "JDClient") as client, \
+                patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            with self.assertRaises(SystemExit) as caught:
+                run(["--config", "/nonexistent/jdsh.conf", "version"])
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("Cannot read settings file", stderr.getvalue())
+        client.assert_not_called()
+
     def test_flag_never_reads_settings_or_connects(self):
         for flag in ("--version", "-V"):
             with self.subTest(flag=flag), patch.object(cli, "JDClient") as client, \

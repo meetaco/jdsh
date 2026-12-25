@@ -495,6 +495,9 @@ def _wait_until_queued(device, link_ids, *, clock, sleep, package_id=None):
 def replace_download(device, link_id, url, *, clock=None, sleep=None):
     """Remove the original only after the replacement is online and queued.
 
+    The original is removed before the replacement is started: both now share a
+    directory, and two links for one file name would compete for it.
+
     The replacement is added to LinkGrabber without autostart, because adding a
     URL only queues a crawl: JDownloader accepts dead URLs too. It is then moved
     into the original package, so it keeps that package's name and destination,
@@ -529,10 +532,9 @@ def replace_download(device, link_id, url, *, clock=None, sleep=None):
         require_accepted(device.action("/downloadsV2/moveLinks", [new_ids, link_id, package_id]),
                          "replacement move")
         _wait_until_queued(device, new_ids, clock=clock, sleep=sleep, package_id=package_id)
-        if original["priority"] not in (None, "DEFAULT"):
+        # Set DEFAULT too: a Packagizer rule may have raised the new link.
+        if original["priority"] is not None:
             set_download_priority(device, original["priority"], new_ids)
-        # Start only the replacement; do not resume the rest of the queue.
-        require_accepted(device.downloads.force_download(new_ids, []), "replacement start")
     except Exception as e:
         raise ReplacementError(
             f"Original link {link_id} was not removed: {e}. The replacement may be in "
@@ -544,4 +546,13 @@ def replace_download(device, link_id, url, *, clock=None, sleep=None):
         raise ReplacementError(
             f"Replacement was added, but removing original link {link_id} failed: {e}. "
             "Both entries may remain; inspect 'jd ls' and 'jd grabber' before retrying."
+        ) from e
+    try:
+        # Start only the replacement; do not resume the rest of the queue.
+        require_accepted(device.downloads.force_download(new_ids, []), "replacement start")
+    except Exception as e:
+        ids = " ".join(str(value) for value in new_ids)
+        raise ReplacementError(
+            f"Original link {link_id} was replaced, but starting the replacement failed: {e}. "
+            f"Run 'jd force {ids}'."
         ) from e

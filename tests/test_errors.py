@@ -201,9 +201,13 @@ class ReplacementTests(unittest.TestCase):
         device = replacement_device('ONLINE')
         device.linkgrabber.move_to_downloadlist.return_value = False
         self.assert_original_kept(device, 'replacement confirm')
+
+    def test_refused_start_reports_how_to_start_the_replacement(self):
         device = replacement_device('ONLINE')
         device.downloads.force_download.return_value = False
-        self.assert_original_kept(device, 'replacement start')
+        with self.assertRaisesRegex(services.ReplacementError, "Run 'jd force 1000'"):
+            services.replace_download(device, '123', 'https://example.org', **fake_time())
+        device.downloads.remove_links.assert_called_once_with([123], [])
 
     def test_replacement_joins_original_package_with_its_priority(self):
         device = replacement_device('ONLINE')
@@ -276,8 +280,9 @@ class ReplacementTests(unittest.TestCase):
             call.downloads.query_links([{'uuid': True, 'startAt': 0, 'maxResults': -1}]),
             call.action('/downloadsV2/moveLinks', [[1000, 1001], 123, 5]),
             call.downloads.query_links([{'uuid': True, 'startAt': 0, 'maxResults': -1}]),
-            call.downloads.force_download([1000, 1001], []),
+            call.action('/downloadsV2/setPriority', ['DEFAULT', [1000, 1001], []]),
             call.downloads.remove_links([123], []),
+            call.downloads.force_download([1000, 1001], []),
         ])
         device.downloadcontroller.start_downloads.assert_not_called()
 
