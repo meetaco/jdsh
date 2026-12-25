@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from typing import List, Optional
 
+from .diagnostics import is_controller_active, is_controller_paused
 from .errors import ServiceError
 
 
@@ -90,7 +91,9 @@ class DashboardController:
 
     @property
     def toggle_feedback(self):
-        return "STOPPING..." if self.snapshot.state in ("RUNNING", "DOWNLOADING") else "STARTING..."
+        if is_controller_active(self.snapshot.state):
+            return "STOPPING..."
+        return "RESUMING..." if is_controller_paused(self.snapshot.state) else "STARTING..."
 
     @property
     def display_error(self):

@@ -187,7 +187,7 @@ class ControllerStateTests(unittest.TestCase):
                 client.device.downloadcontroller.stop_downloads.assert_called_once_with()
                 client.device.downloadcontroller.start_downloads.assert_not_called()
 
-        for non_active_state in ("STOPPED", "STOPPED_STATE", "PAUSE", "IDLE", None, {"unexpected": True}):
+        for non_active_state in ("STOPPED", "STOPPED_STATE", "IDLE", None, {"unexpected": True}):
             with self.subTest(non_active_state=non_active_state):
                 client = JDClient(api=MagicMock())
                 client.device = MagicMock()

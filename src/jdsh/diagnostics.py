@@ -14,7 +14,8 @@ ADVANCED_REASON_KEYS = (
 )
 
 ACTIVE_CONTROLLER_STATES = frozenset({"RUNNING", "DOWNLOADING"})
-INACTIVE_CONTROLLER_STATES = frozenset({"STOPPED", "STOPPED_STATE", "PAUSED", "PAUSE"})
+PAUSED_CONTROLLER_STATES = frozenset({"PAUSED", "PAUSE"})
+INACTIVE_CONTROLLER_STATES = frozenset({"STOPPED", "STOPPED_STATE"}) | PAUSED_CONTROLLER_STATES
 
 
 def _normalize_controller_state(state):
@@ -25,6 +26,11 @@ def _normalize_controller_state(state):
 
 def is_controller_active(state) -> bool:
     return _normalize_controller_state(state) in ACTIVE_CONTROLLER_STATES
+
+
+def is_controller_paused(state) -> bool:
+    """Paused is separate from stopped: a start request does not leave it."""
+    return _normalize_controller_state(state) in PAUSED_CONTROLLER_STATES
 
 
 def is_controller_inactive(state) -> bool:

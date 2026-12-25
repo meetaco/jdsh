@@ -46,7 +46,7 @@ jd
 ```
 
 *   **Tips:** 
-    *   Press `s` to Start/Stop downloads. 
+    *   Press `s` to Start/Stop downloads. While JDownloader is paused, `s` (and `jd start`) unpauses it. 
     *   Press `Ctrl+C` to quit.
 
 ### TUI refresh and retry feedback
