@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import call, MagicMock, patch
 
 from jdsh import cli, config, services, tui
 from jdsh.client import JDClient
@@ -121,9 +121,29 @@ class CLIErrorTests(unittest.TestCase):
             cli._execute(MagicMock(side_effect=KeyboardInterrupt))
 
 
+def replacement_device(*availability, collecting=False):
+    device = MagicMock()
+    device.linkgrabber.add_links.return_value = {'id': 42}
+    device.linkgrabber.is_collecting.return_value = collecting
+    device.linkgrabber.query_links.return_value = [
+        {'uuid': 1000 + index, 'availability': state} for index, state in enumerate(availability)
+    ]
+    return device
+
+
+def fake_time():
+    now = [0.0]
+    return {'clock': lambda: now[0], 'sleep': lambda seconds: now.__setitem__(0, now[0] + seconds)}
+
+
 class ReplacementTests(unittest.TestCase):
+    def assert_original_kept(self, device, message):
+        with self.assertRaisesRegex(services.ReplacementError, message):
+            services.replace_download(device, '123', 'https://example.org', **fake_time())
+        device.downloads.remove_links.assert_not_called()
+
     def test_removal_failure_reports_added_replacement(self):
-        device = MagicMock()
+        device = replacement_device('ONLINE')
         device.downloads.remove_links.side_effect = RuntimeError('remove denied')
         with self.assertRaisesRegex(services.ReplacementError, 'Replacement was added, but removing original'):
             services.replace_download(device, '123', 'https://example.org')
@@ -132,16 +152,57 @@ class ReplacementTests(unittest.TestCase):
     def test_addition_failure_keeps_original(self):
         device = MagicMock()
         device.linkgrabber.add_links.side_effect = RuntimeError('add denied')
-        with self.assertRaisesRegex(services.ReplacementError, 'original was not removed'):
-            services.replace_download(device, '123', 'https://example.org')
-        device.downloads.remove_links.assert_not_called()
+        self.assert_original_kept(device, 'original was not removed')
 
-    def test_success_keeps_existing_api_order_and_parameters(self):
-        device = MagicMock()
-        services.replace_download(device, '123', 'https://example.org')
-        from unittest.mock import call
+    def test_offline_replacement_keeps_original(self):
+        device = replacement_device('ONLINE', 'OFFLINE')
+        self.assert_original_kept(device, 'offline')
+        device.linkgrabber.move_to_downloadlist.assert_not_called()
+        device.downloadcontroller.start_downloads.assert_not_called()
+
+    def test_unconfirmed_replacement_times_out_and_keeps_original(self):
+        for device in (
+            replacement_device(),
+            replacement_device('UNKNOWN'),
+            replacement_device('TEMP_UNKNOWN'),
+            replacement_device('ONLINE', collecting=True),
+        ):
+            self.assert_original_kept(device, 'not confirmed online')
+            device.linkgrabber.move_to_downloadlist.assert_not_called()
+
+    def test_missing_job_id_keeps_original(self):
+        device = replacement_device('ONLINE')
+        device.linkgrabber.add_links.return_value = None
+        self.assert_original_kept(device, 'no add job ID')
+        device.linkgrabber.move_to_downloadlist.assert_not_called()
+
+    def test_refused_move_or_start_keeps_original(self):
+        device = replacement_device('ONLINE')
+        device.linkgrabber.move_to_downloadlist.return_value = False
+        self.assert_original_kept(device, 'replacement confirm')
+        device = replacement_device('ONLINE')
+        device.downloadcontroller.start_downloads.return_value = False
+        self.assert_original_kept(device, 'start')
+
+    def test_waits_for_crawl_before_moving_and_removing(self):
+        device = replacement_device()
+        device.linkgrabber.query_links.side_effect = [
+            [], [{'uuid': 7, 'availability': 'UNKNOWN'}], [{'uuid': 7, 'availability': 'ONLINE'}],
+        ]
+        services.replace_download(device, '123', 'https://example.org', **fake_time())
+        query = call.linkgrabber.query_links([{
+            'uuid': True, 'availability': True, 'jobUUIDs': [42], 'startAt': 0, 'maxResults': -1,
+        }])
         self.assertEqual(device.mock_calls, [
-            call.linkgrabber.add_links([{'links': 'https://example.org', 'autostart': True, 'packageName': 'Rep_123'}]),
+            call.linkgrabber.add_links([{
+                'links': 'https://example.org', 'autostart': False,
+                'packageName': 'Rep_123', 'assignJobID': True,
+            }]),
+            call.linkgrabber.is_collecting(), query,
+            call.linkgrabber.is_collecting(), query,
+            call.linkgrabber.is_collecting(), query,
+            call.linkgrabber.move_to_downloadlist([7], []),
+            call.downloadcontroller.start_downloads(),
             call.downloads.remove_links([123], []),
         ])
 
@@ -224,7 +285,6 @@ class DebugAndStartupTests(unittest.TestCase):
              patch.object(cli, 'JDClient', events.client), patch.object(cli.tui, 'run', events.tui):
             events.load.return_value = settings
             cli.main([])
-        from unittest.mock import call
         self.assertEqual(events.mock_calls, [
             call.load(), call.client(settings), call.client().connect(), call.tui(events.client.return_value, console=None),
         ])

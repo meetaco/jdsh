@@ -254,7 +254,7 @@ def _define_setup_commands(command):
     p_extensions.add_argument("--yes", action="store_true", help="Acknowledge that --restart interrupts running downloads")
     p_extensions.add_argument("--json", action="store_true", dest="as_json", help="Print the result as JSON")
 
-    p_rep = command("replace", 'Add a replacement URL with autostart, then remove the original link.')
+    p_rep = command("replace", 'Replace a link: remove the original only after the new URL is online and queued.')
     p_rep.add_argument("uuid", type=_value_type(download_id), metavar="ID", help="Original download link ID shown by jd ls")
     p_rep.add_argument("url", metavar="URL", help="Replacement URL")
 

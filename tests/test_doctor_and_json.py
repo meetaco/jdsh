@@ -120,7 +120,7 @@ class DoctorTests(unittest.TestCase):
     def test_cli_doctor_json_exits_nonzero_on_failure(self):
         failing_report = {
             "ok": False,
-            "version": "1.0.1",
+            "version": "2.0.0",
             "configPath": None,
             "configSource": "default",
             "configError": None,
@@ -146,7 +146,7 @@ class DoctorTests(unittest.TestCase):
     def test_render_doctor_covers_ipv6_sanitization_file_error_and_empty_connection_error(self):
         ok_report = {
             "ok": True,
-            "version": "1.0.1",
+            "version": "2.0.0",
             "configPath": "/tmp/jdsh.conf",
             "configSource": "file",
             "configError": None,
@@ -172,7 +172,7 @@ class DoctorTests(unittest.TestCase):
 
         config_err_buf = io.StringIO()
         rendering.render_doctor(
-            {"ok": False, "version": "1.0.1", "configSource": "error", "configError": "bad port", "connected": False},
+            {"ok": False, "version": "2.0.0", "configSource": "error", "configError": "bad port", "connected": False},
             console=Console(file=config_err_buf, force_terminal=False, width=120),
         )
         self.assertIn("SKIPPED", config_err_buf.getvalue())
@@ -181,7 +181,7 @@ class DoctorTests(unittest.TestCase):
         rendering.render_doctor(
             {
                 "ok": False,
-                "version": "1.0.1",
+                "version": "2.0.0",
                 "configSource": "default",
                 "settings": {"host": "127.0.0.1", "port": 3128, "refreshRate": 1.0, "allowInsecureRemote": False, "isLoopback": True},
                 "connected": False,
