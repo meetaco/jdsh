@@ -113,7 +113,7 @@ class SearchTests(unittest.TestCase):
         keyboard.decoder = KeyDecoder(clock=lambda: now[0])
         with patch.object(tui, 'termios', object()), \
              patch.object(tui.select, 'select', return_value=([0], [], [])), \
-             patch.object(tui.sys, 'stdin', MagicMock()), patch.object(tui.os, 'read', side_effect=[b'\xe6', b'\x97\xa5', b'\x1b']):
+             patch.object(tui.sys, 'stdin', SimpleNamespace(fileno=lambda: 0)), patch.object(tui.os, 'read', side_effect=[b'\xe6', b'\x97\xa5', b'\x1b']):
             self.assertIsNone(keyboard.get_key())
             self.assertEqual(keyboard.get_key(), '日')
             self.assertIsNone(keyboard.get_key())
@@ -198,7 +198,7 @@ class SearchTests(unittest.TestCase):
             with patch.object(tui, 'termios', None if windows else object()), \
                  patch.object(tui, 'msvcrt', backend), \
                  patch.object(tui.select, 'select', return_value=([0], [], [])), \
-                 patch.object(tui.sys, 'stdin', MagicMock()), patch.object(tui.os, 'read', return_value=b'\x03'):
+                 patch.object(tui.sys, 'stdin', SimpleNamespace(fileno=lambda: 0)), patch.object(tui.os, 'read', return_value=b'\x03'):
                 with self.assertRaises(KeyboardInterrupt):
                     keyboard.get_key()
 
