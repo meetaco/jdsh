@@ -223,9 +223,9 @@ def clear_finished_downloads(device) -> None:
     require_accepted(result, "clear")
 
 
-def request_online_check(device, link_ids) -> None:
+def request_online_check(device, link_ids, package_ids=()) -> None:
     """Ask JDownloader to re-check availability; the check itself runs later."""
-    require_accepted(start_online_status_check(device, link_ids), "check")
+    require_accepted(start_online_status_check(device, link_ids, package_ids), "check")
 
 
 def core_revision(device) -> Any:

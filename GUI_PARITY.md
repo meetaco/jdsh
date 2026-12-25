@@ -48,7 +48,7 @@ Legend:
 | Captcha | See pending captcha | ⚪ | ❌ | Investigate local API surface and headless flow. |
 | Captcha | Submit captcha response | ⚪ | ❌ | Investigate local API surface and 2Captcha interaction. |
 | Reconnect | State / trigger reconnect | ⚪ | ❌ | Investigate API and GUI behavior. |
-| TUI | Select links / packages | ❌ | 🟡 | Link-row selection, scrolling and pane switching available; package/multiple selection remains pending. |
+| TUI | Select links / packages | ❌ | ✅ | Space marks links, p marks a whole package; e/r/f/c act on the marks. |
 | TUI | Link details / diagnosis pane | ❌ | ✅ | d opens read-only selected-link diagnosis using the CLI service; q returns. |
 
 ## Implementation phases

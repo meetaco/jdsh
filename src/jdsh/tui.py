@@ -17,8 +17,9 @@ from rich import box
 from . import tui_runtime, utils
 from .errors import ServiceError
 from .stats import summarize_transfers, transfer_progress
-from .tui_actions import describe_action, execute_link_action
+from .tui_actions import describe_action, describe_marked_action, execute_action
 from .tui_details import Details
+from .tui_marks import Marks
 from .tui_navigation import KeyDecoder, Navigation, WINDOWS_KEYS
 from .tui_search import Search
 from .tui_runtime import run_loop
@@ -160,6 +161,11 @@ def _row_id(link, compact):
     return Text("..." + value[-7:] if compact and len(value) > 10 else value)
 
 
+def _name_cell(link, marks):
+    name = " ".join(utils.sanitize_terminal_text(link["name"]).splitlines())
+    return Text("* " + name if marks is not None and marks.covers(link) else name)
+
+
 def _pane_title(base, shown_count, total_count, search):
     if search is None or search.query is None:
         return base
@@ -207,7 +213,7 @@ def _build_header(state, full_running, full_unfinished, override_status,
     )
 
 
-def _build_running_panel(running_links, full_running, navigation, compact, search):
+def _build_running_panel(running_links, full_running, navigation, compact, search, marks):
     table = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
     table.add_column("ID", width=10 if compact else None, no_wrap=True)
     table.add_column("Name", ratio=3, no_wrap=True)
@@ -237,7 +243,7 @@ def _build_running_panel(running_links, full_running, navigation, compact, searc
 
             row = [
                 _row_id(link, compact),
-                Text(" ".join(utils.sanitize_terminal_text(link["name"]).splitlines())),
+                _name_cell(link, marks),
                 bar,
                 utils.human_percent(progress.percent),
             ]
@@ -255,7 +261,7 @@ def _build_running_panel(running_links, full_running, navigation, compact, searc
     return Panel(table, title=title, border_style="cyan" if navigation.pane == 0 else "white", box=box.ROUNDED)
 
 
-def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search):
+def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search, marks):
     table = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
     table.add_column("ID", width=10 if compact else None, no_wrap=True)
     table.add_column("Name", ratio=1, no_wrap=True)
@@ -269,7 +275,7 @@ def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, 
             status = link.get("status")
             table.add_row(
                 _row_id(link, compact),
-                Text(" ".join(utils.sanitize_terminal_text(link["name"]).splitlines())),
+                _name_cell(link, marks),
                 Text("null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())),
                 utils.human_size(link.get("bytesTotal")),
                 style="bold reverse" if navigation.pane == 1 and index == navigation.indices[1] else None,
@@ -281,19 +287,20 @@ def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, 
 
 def _key_help(width):
     if width < 100:
-        return "j/k Tab | / Find d Info | e On/Off r Resume f Force c Check | s Start/Stop ^C"
-    return "j/k Tab PgUp/Dn Home/End | / Search d Details | e On/Off r Resume f Force c Check | s Start/Stop ^C"
+        return "j/k Tab /Find d Info Spc/p Mark | e On/Off r Resume f Force c Chk | s Run ^C"
+    return "j/k Tab PgUp/Dn | / Search d Info Space/p Mark | e On/Off r Resume f Force c Check | s Start/Stop ^C"
 
 
-def _build_footer(navigation, width, search):
+def _build_footer(navigation, width, search, marks):
     pane = navigation.pane
     count = len(navigation.rows[pane])
     first = navigation.offsets[pane] + 1 if count else 0
     last = min(count, navigation.offsets[pane] + navigation.capacity[pane])
     label = "Running" if pane == 0 else "Enabled unfinished"
     query_label = "" if search is None or search.query is None else " | /" + search.query
+    mark_label = f" | Marked: {marks.label()} (Esc clears)" if marks else ""
     footer_text = Text(
-        f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{query_label}\n"
+        f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{mark_label}{query_label}\n"
         + _key_help(width),
         no_wrap=True, overflow="ellipsis",
     )
@@ -302,7 +309,8 @@ def _build_footer(navigation, width, search):
 
 def generate_layout(state, running_links, enabled_unfinished_links, override_status=None,
                     *, navigation=None, height=25, width=100, refresh_status=None,
-                    refresh_snapshot=None, refresh_clock=None, details=None, search=None):
+                    refresh_snapshot=None, refresh_clock=None, details=None, search=None,
+                    marks=None):
     if height < MIN_TERMINAL_ROWS:
         return Panel(Text("Terminal too short: use at least 18 rows. Ctrl+C quits."), border_style="red")
     full_running, full_unfinished = running_links, enabled_unfinished_links
@@ -332,9 +340,9 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
 
     # Compact mode keeps the name/progress usable at 80 columns.
     compact = width < 100
-    panel_running = _build_running_panel(running_links, full_running, navigation, compact, search)
-    panel_enabled = _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search)
-    footer = _build_footer(navigation, width, search)
+    panel_running = _build_running_panel(running_links, full_running, navigation, compact, search, marks)
+    panel_enabled = _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search, marks)
+    footer = _build_footer(navigation, width, search, marks)
 
     layout = Layout()
     layout.split(
@@ -357,6 +365,7 @@ class _DashboardView:
         self.navigation = Navigation()
         self.details = Details(console)
         self.search = Search()
+        self.marks = Marks()
         self.last_size = None
 
     def render(self, snapshot, override_status, *, refresh=False):
@@ -367,7 +376,7 @@ class _DashboardView:
             override_status=override_status, navigation=self.navigation,
             height=size.height, width=size.width,
             refresh_snapshot=snapshot, refresh_clock=self.clock,
-            details=self.details, search=self.search,
+            details=self.details, search=self.search, marks=self.marks,
         ), refresh=refresh)
 
     def on_idle_refresh(self, snapshot, override_status):
@@ -396,22 +405,42 @@ class _DashboardView:
             return True
         if self.details.is_open and key == "s" and snapshot.is_available:
             self.details.controller_requested = True
+        if not self.details.is_open and self._handle_mark_key(key, snapshot):
+            self.render(snapshot, None if snapshot.is_available else snapshot.error)
+            return True
         return False
+
+    def _handle_mark_key(self, key, snapshot):
+        if key == "escape" and self.marks:
+            self.marks.clear()
+        elif key == " " and snapshot.is_available:
+            self.marks.toggle_link(self.navigation.selected_row)
+        elif key == "p" and snapshot.is_available:
+            self.marks.toggle_package(self.navigation.selected_row)
+        else:
+            return False
+        return True
 
     def handle_action_key(self, key, snapshot, controller):
         if self.details.is_open or self.search.editing or not snapshot.is_available:
             return False
-        selected = self.navigation.selected_row
-        target_id = self.navigation.selected_id
-        if selected is None or target_id is None:
-            return False
-        action = describe_action(key, selected)
+        if self.marks:
+            rows = snapshot.running_links + snapshot.enabled_unfinished_links
+            action = describe_marked_action(key, [row for row in rows if self.marks.covers(row)])
+            link_ids, package_ids = self.marks.targets(rows)
+        else:
+            selected = self.navigation.selected_row
+            target_id = self.navigation.selected_id
+            if selected is None or target_id is None:
+                return False
+            action = describe_action(key, selected)
+            link_ids, package_ids = [target_id], []
         if action is None:
             return False
         action_name, feedback = action
         self.render(snapshot, feedback, refresh=True)
         try:
-            execute_link_action(self.client.device, action_name, target_id)
+            execute_action(self.client.device, action_name, link_ids, package_ids)
             controller.clear_operation_error()
         except ServiceError as error:
             controller.set_operation_error(f"ERROR: {error}")
@@ -435,6 +464,7 @@ def run(client, *, console=None, keyboard=None, clock=None, sleep=None):
             view = _DashboardView(client, console, live, clock)
             run_loop(client, get_key=kbd.get_key, render=view.render, clock=clock, sleep=sleep,
                      handle_key=view.handle_navigation, on_idle=view.on_idle_refresh,
-                     handle_view_key=view.handle_view_key, handle_action_key=view.handle_action_key)
+                     handle_view_key=view.handle_view_key, handle_action_key=view.handle_action_key,
+                     poller=tui_runtime.make_poller(client))
     except KeyboardInterrupt:
         pass
