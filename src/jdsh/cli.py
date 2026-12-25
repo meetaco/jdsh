@@ -13,6 +13,18 @@ def print_help(*, console=None):
     rendering.print_help(console=console)
 
 
+def _emit(args, payload, renderer, **kwargs):
+    """Print ``payload`` as JSON when ``--json`` was given, else render it."""
+    if getattr(args, "as_json", False):
+        rendering.render_json(payload)
+    else:
+        renderer(payload, **kwargs)
+
+
+def _count_label(count, noun):
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
 def cmd_status(device, args, *, console=None):
     state, links = services.download_status(device)
     if getattr(args, "as_json", False):
@@ -34,49 +46,26 @@ def cmd_status(device, args, *, console=None):
 
 def cmd_show(device, args, *, console=None):
     payload = services.show_download(device, args.id)
-
-    if args.as_json:
-        rendering.render_json(payload)
-        return
-
-    rendering.render_show(payload, args.id, console=console)
+    _emit(args, payload, rendering.render_show, link_id=args.id, console=console)
 
 
 def cmd_check(device, args, *, console=None):
     if getattr(args, "all_links", False):
         payload = services.check_all_downloads(device)
-
-        if args.as_json:
-            rendering.render_json(payload)
-        else:
-            rendering.render_check_all(payload, console=console)
+        _emit(args, payload, rendering.render_check_all, console=console)
         return
 
     try:
         payload = services.check_download(device, args.id, force=getattr(args, "force", False))
     except services.CheckActionError as error:
-        payload = error.result
-        if args.as_json:
-            rendering.render_json(payload)
-        else:
-            rendering.render_check(payload, console=console)
+        _emit(args, error.result, rendering.render_check, console=console)
         raise
-
-    if args.as_json:
-        rendering.render_json(payload)
-        return
-
-    rendering.render_check(payload, console=console)
+    _emit(args, payload, rendering.render_check, console=console)
 
 
 def cmd_why(device, args, *, console=None):
     payload = services.explain_download(device, args.id)
-
-    if args.as_json:
-        rendering.render_json(payload)
-        return
-
-    rendering.render_why(payload, console=console)
+    _emit(args, payload, rendering.render_why, console=console)
 
 
 def cmd_list(device, args, *, console=None):
@@ -90,19 +79,12 @@ def cmd_list(device, args, *, console=None):
         "reverse": getattr(args, "reverse", False),
     }
     filtered = options["search"] is not None or bool(options["states"] or options["hosts"])
-    as_json = getattr(args, "as_json", False)
     if getattr(args, "packages", False):
         packages = services.list_download_packages(device, **options)
-        if as_json:
-            rendering.render_json(packages)
-            return
-        rendering.render_packages(packages, filtered=filtered, console=console)
+        _emit(args, packages, rendering.render_packages, filtered=filtered, console=console)
     else:
         links = services.list_downloads(device, detail=detail, **options)
-        if as_json:
-            rendering.render_json(links)
-            return
-        rendering.render_list(links, detail=detail, filtered=filtered, console=console)
+        _emit(args, links, rendering.render_list, detail=detail, filtered=filtered, console=console)
 
 
 def cmd_grabber(device, args, *, console=None):
@@ -113,11 +95,8 @@ def cmd_grabber(device, args, *, console=None):
                "package_ids": getattr(args, "package", None) or (),
                "job_ids": getattr(args, "job", None) or ()}
     links = services.list_grabber_links(device, **options)
-    if getattr(args, "as_json", False):
-        rendering.render_json(links)
-        return
     filtered = options["search"] is not None or any(bool(options[key]) for key in ("hosts", "availability", "package_ids", "job_ids"))
-    rendering.render_grabber(links, detail=detail, filtered=filtered, console=console)
+    _emit(args, links, rendering.render_grabber, detail=detail, filtered=filtered, console=console)
 
 
 def cmd_add(device, args, *, console=None):
@@ -155,8 +134,7 @@ def cmd_confirm(device, args, *, console=None):
     if not count:
         rendering.render_message("No pending packages.", console=console)
         return
-    label = "package ID" if count == 1 else "package IDs"
-    rendering.render_message(f"Submitted confirm request for {count} {label}. Run 'jd ls' to inspect the queue; 'jd start' starts or resumes downloads.", console=console)
+    rendering.render_message(f"Submitted confirm request for {_count_label(count, 'package ID')}. Run 'jd ls' to inspect the queue; 'jd start' starts or resumes downloads.", console=console)
 
 
 def cmd_remove(device, args, *, console=None):
@@ -165,13 +143,9 @@ def cmd_remove(device, args, *, console=None):
 
 
 def _render_selection_request(action, selection, *, console=None):
-    links, packages = len(selection.link_ids), len(selection.package_ids)
-    link_label = "link ID" if links == 1 else "link IDs"
-    package_label = "package ID" if packages == 1 else "package IDs"
-    rendering.render_message(
-        f"Submitted {action} request for {links} {link_label} and "
-        f"{packages} {package_label}.", console=console,
-    )
+    links = _count_label(len(selection.link_ids), "link ID")
+    packages = _count_label(len(selection.package_ids), "package ID")
+    rendering.render_message(f"Submitted {action} request for {links} and {packages}.", console=console)
 
 
 def cmd_download_action(device, args, *, console=None):
@@ -223,14 +197,11 @@ def cmd_accounts(device, args, *, console=None):
         ids = getattr(args, action, None)
         if ids:
             submitted = accounts.apply_account_action(device, action, ids)
-            noun = "account ID" if len(submitted) == 1 else "account IDs"
-            rendering.render_message(f"Submitted account {action} request for {len(submitted)} {noun}.", console=console)
+            count = _count_label(len(submitted), "account ID")
+            rendering.render_message(f"Submitted account {action} request for {count}.", console=console)
             return
     items = accounts.list_accounts(device)
-    if getattr(args, "as_json", False):
-        rendering.render_json(items)
-        return
-    rendering.render_accounts(items, console=console)
+    _emit(args, items, rendering.render_accounts, console=console)
 
 
 def cmd_extensions(device, args, *, console=None):
@@ -247,10 +218,7 @@ def cmd_extensions(device, args, *, console=None):
             except Exception:
                 payload["enabled"] = None  # unknown: do not fail the install check
 
-    if getattr(args, "as_json", False):
-        rendering.render_json(payload)
-        return
-    rendering.render_extension(payload, console=console)
+    _emit(args, payload, rendering.render_extension, console=console)
 
 
 def cmd_move_completed(device, args, *, console=None):
@@ -268,10 +236,7 @@ def cmd_move_completed(device, args, *, console=None):
     else:
         payload = move_completed.get_move_completed_status(device)
 
-    if getattr(args, "as_json", False):
-        rendering.render_json(payload)
-        return
-    rendering.render_move_completed(payload, console=console)
+    _emit(args, payload, rendering.render_move_completed, console=console)
 
 
 def cmd_version(device, args, *, console=None):
@@ -286,10 +251,7 @@ def cmd_version(device, args, *, console=None):
 
 def cmd_doctor(args, *, console=None):
     report = doctor.run_doctor(client_factory=JDClient)
-    if getattr(args, "as_json", False):
-        rendering.render_json(report)
-    else:
-        rendering.render_doctor(report, console=console)
+    _emit(args, report, rendering.render_doctor, console=console)
     if not report["ok"]:
         raise SystemExit(1)
 
