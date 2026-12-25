@@ -121,7 +121,7 @@ def redact_url_values(value: Any) -> Any:
     if isinstance(value, list):
         return [redact_url_values(item) for item in value]
     if isinstance(value, dict):
-        redacted = {}
+        redacted: dict = {}
         for k, v in value.items():
             new_k = redact_url_credentials(k) if isinstance(k, str) else k
             new_v = redact_url_values(v)
@@ -139,13 +139,21 @@ def redact_url_values(value: Any) -> Any:
     return value
 
 
+_EMBEDDED_URL_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s<>\"']+")
+
+
+def redact_text_urls(text: str) -> str:
+    """Redact credentials in URLs embedded in free text such as a comment."""
+    return _EMBEDDED_URL_RE.sub(lambda match: redact_url_credentials(match.group(0)), text)
+
+
 def redact_link_record(link: Any) -> Any:
-    """Return a shallow copy of a link dict with its url field redacted."""
-    if not isinstance(link, dict) or not isinstance(link.get("url"), str):
+    """Return a link or package dict with credentials in url and comment redacted."""
+    if not isinstance(link, dict):
         return link
-    redacted_url = redact_url_credentials(link["url"])
-    if redacted_url == link["url"]:
-        return link
-    copy = dict(link)
-    copy["url"] = redacted_url
-    return copy
+    changes = {}
+    for key, redact in (("url", redact_url_credentials), ("comment", redact_text_urls)):
+        value = link.get(key)
+        if isinstance(value, str) and (redacted := redact(value)) != value:
+            changes[key] = redacted
+    return {**link, **changes} if changes else link

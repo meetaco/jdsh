@@ -45,8 +45,7 @@ def download_status(device) -> Tuple[str, List[Dict[str, Any]]]:
 def list_downloads(device, *, detail: bool = False, search=None, states=(),
                    hosts=(), sort=None, reverse=False) -> List[Dict[str, Any]]:
     search = normalize_search(search)
-    query = DOWNLOAD_LINK_STATE_QUERY if detail else LIST_LINK_STATE_QUERY
-    query = query.copy()
+    query: dict = dict(DOWNLOAD_LINK_STATE_QUERY if detail else LIST_LINK_STATE_QUERY)
     if search is not None or states or hosts or sort is not None:
         query.update(startAt=0, maxResults=-1)
     links = device.downloads.query_links([query])
@@ -295,7 +294,7 @@ def show_download(device, link_id):
     redacted_link = redact_link_record(link)
     return {
         "link": redacted_link,
-        "package": package,
+        "package": redact_link_record(package),
         "downloadUrls": redact_url_values(download_urls),
         "diagnosis": diagnose_link(redacted_link),
     }
@@ -338,6 +337,17 @@ def _wait_for_online_check(device, link_id, initial_status, *, clock=None, sleep
         sleep(CHECK_POLL_INTERVAL_SECONDS)
 
 
+def _force_skip_reason(link, status_id):
+    """Why ``check --force`` leaves a link alone, or None if it may be forced."""
+    if link.get("finished") is not False:
+        return "the link is already finished"
+    if link.get("running") is not False:
+        return "the link is already running"
+    if status_id not in ("TRUE", "TRUETEMP"):
+        return "the link is not online"
+    return None
+
+
 def check_download(device, link_id, *, force=False, clock=None, sleep=None):
     """Refresh availability and optionally force an unfinished online link."""
     initial_link = _query_check_link(device, link_id)
@@ -358,19 +368,25 @@ def check_download(device, link_id, *, force=False, clock=None, sleep=None):
         "name": link.get("name"),
         "availableStatus": status,
     }
-    if (force and link.get("finished") is False and link.get("running") is False
-            and status_id in ("TRUE", "TRUETEMP")):
+    skipped = _force_skip_reason(link, status_id) if force else None
+    if force:
+        result_payload["force"] = {"requested": skipped is None, "skippedReason": skipped}
+    if force and skipped is None:
         try:
             resumed = device.action("/downloadsV2/resumeLinks", [[link_id], []])
         except Exception as e:
+            result_payload["force"]["requested"] = False
             raise CheckActionError(f"Failed to resume download: {e}", result_payload) from e
         if resumed is False:
+            result_payload["force"]["requested"] = False
             raise CheckActionError("JDownloader did not accept the resume request", result_payload)
         try:
             result = device.downloads.force_download([link_id], [])
         except Exception as e:
+            result_payload["force"]["requested"] = False
             raise CheckActionError(f"Failed to force download: {e}", result_payload) from e
         if result is False:
+            result_payload["force"]["requested"] = False
             raise CheckActionError("JDownloader did not accept the force-download request", result_payload)
 
     return result_payload

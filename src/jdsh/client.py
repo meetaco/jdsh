@@ -1,3 +1,4 @@
+import time
 from types import MappingProxyType
 
 from myjdapi import Myjdapi
@@ -117,6 +118,14 @@ TUI_LINK_STATE_QUERY = {
 }
 
 
+# Finished entries can pile up (move-completed keeps them), and the API cannot
+# filter them out. Above this count the TUI polls only the unfinished link IDs,
+# re-reading the whole list when links are added or removed, and periodically to
+# notice changes that keep the structure (such as resetting a finished link).
+LARGE_FINISHED_COUNT = 200
+FULL_POLL_SECONDS = 10.0
+
+
 def get_download_urls(device, link_ids, package_ids=()):
     """Return the raw getDownloadUrls response for every URL display type."""
     # SelectionInfoUtils.getURLs stops at the first matching type for each link,
@@ -144,6 +153,10 @@ def start_online_status_check(device, link_ids, package_ids=()):
 
 
 class JDClient:
+    clock = staticmethod(time.monotonic)
+    # (unfinished link IDs, structure counter, expiry) while polling narrowly.
+    _narrow = None
+
     def __init__(self, settings=None, api=None):
         self.settings = config.Settings() if settings is None else settings
         self.api = Myjdapi() if api is None else api
@@ -172,13 +185,42 @@ class JDClient:
         try:
             state = self.device.downloadcontroller.get_current_state()
 
-            links = self.device.downloads.query_links([TUI_LINK_STATE_QUERY.copy()])
+            links = self._query_tui_links()
 
             running_links, enabled_unfinished_links = partition_links(links)
 
             return state, running_links, enabled_unfinished_links
         except Exception as e:
             raise StatsError(f"Failed to fetch download status: {e}") from e
+
+    def _structure_counter(self, known):
+        """Return the download list's change counter; ``known`` if unchanged."""
+        result = self.device.action("/downloadsV2/getStructureChangeCounter", [known])
+        if not isinstance(result, int) or isinstance(result, bool):
+            return None
+        return known if result == -1 else result
+
+    def _query_tui_links(self):
+        if self._narrow is not None:
+            link_ids, counter, expires = self._narrow
+            if self.clock() < expires and self._structure_counter(counter) == counter:
+                if not link_ids:
+                    return []  # An empty ID filter would mean "all links".
+                return self.device.downloads.query_links(
+                    [dict(TUI_LINK_STATE_QUERY, linkUUIDs=link_ids)]
+                )
+            self._narrow = None
+            counter = self._structure_counter(counter)
+        else:
+            counter = None
+        links = self.device.downloads.query_links([TUI_LINK_STATE_QUERY.copy()])
+        unfinished = [link.get("uuid") for link in links if not link.get("finished")]
+        if len(links) - len(unfinished) > LARGE_FINISHED_COUNT and None not in unfinished:
+            # A counter read before the query cannot miss a later change; on
+            # the first narrow poll -1 forces one more full read.
+            counter = -1 if counter is None else counter
+            self._narrow = (unfinished, counter, self.clock() + FULL_POLL_SECONDS)
+        return links
 
     def toggle_state(self, current_state):
         action = "stop" if is_controller_active(current_state) else "start"

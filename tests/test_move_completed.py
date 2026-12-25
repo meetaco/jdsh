@@ -501,8 +501,13 @@ class MoveCompletedTests(unittest.TestCase):
                 f"const failMoveFor = new Set({json.dumps(list(fail_move_for))});\n"
                 f"const folderChildren = {json.dumps(folder_children or {})};\n"
                 f"const linkSpecs = {json.dumps(links)};\n"
+                "const logs = [];\n"
+                "let comment = 'user note';\n"
+                "global.log = (message) => logs.push(message);\n"
                 "global.package = {\n"
                 "  isFinished: () => true,\n"
+                "  getComment: () => comment,\n"
+                "  setComment: (value) => { comment = value; },\n"
                 "  getDownloadLinks: () => linkSpecs.map((spec) => ({\n"
                 "    isFinished: () => spec.finished !== false,\n"
                 "    getArchive: () => spec.archive ? {} : null,\n"
@@ -526,7 +531,7 @@ class MoveCompletedTests(unittest.TestCase):
                 "});\n"
                 "global.callAPI = (...args) => { calls.push(args); return true; };\n"
                 + js
-                + "\nconsole.log(JSON.stringify({moved, deleted, calls}));\n"
+                + "\nconsole.log(JSON.stringify({moved, deleted, calls, logs, comment}));\n"
             )
             res = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True)
             return json.loads(res.stdout)
@@ -598,8 +603,25 @@ class MoveCompletedTests(unittest.TestCase):
             existing=["/dl/incomplete/file1.bin", "/dl/incomplete/file2.bin"],
             fail_move_for=["/dl/incomplete/file2.bin"],
         )
-        self.assertEqual(out_fail["moved"], [["/dl/incomplete/file1.bin", "/dl/complete"]])
+        self.assertEqual(out_fail["moved"], [
+            ["/dl/incomplete/file1.bin", "/dl/complete"],
+            ["/dl/complete/file1.bin", "/dl/incomplete"],
+        ])
         self.assertEqual(out_fail["calls"], [])
+        self.assertIn("no files were moved", out_fail["logs"][0])
+        self.assertTrue(out_fail["comment"].startswith("user note\n[jdsh] move-completed: "))
+
+        out_stranded = run_js(
+            "/dl/incomplete", "/dl/complete",
+            folder="/dl/incomplete",
+            links=[{"path": "/dl/incomplete/file1.bin"}, {"path": "/dl/incomplete/file2.bin"}],
+            existing=["/dl/incomplete/file1.bin", "/dl/incomplete/file2.bin"],
+            fail_move_for=["/dl/incomplete/file2.bin", "/dl/complete/file1.bin"],
+        )
+        self.assertIn("files left in the destination: /dl/complete/file1.bin", out_stranded["comment"])
+        self.assertEqual(out["comment"], "user note")
+        self.assertEqual(out["logs"], [])
+        self.assertIn("destination already exists", out_conflict["comment"])
 
         # 5. Path traversal segment in srcRaw is rejected safely.
         out_traversal = run_js(

@@ -291,14 +291,20 @@ def render_why(payload, *, console=None):
 
 def render_check(payload, *, console=None):
     availability = format_availability_status(payload.get("availableStatus"))
-    _render_key_value_table(
-        (
-            ("ID", payload.get("uuid")),
-            ("Name", payload.get("name") or "null"),
-            ("Availability", availability),
-        ),
-        console=console,
-    )
+    rows = [
+        ("ID", payload.get("uuid")),
+        ("Name", payload.get("name") or "null"),
+        ("Availability", availability),
+    ]
+    force = payload.get("force")
+    if force is not None:
+        if force["requested"]:
+            outcome = "requested"
+        else:
+            reason = force.get("skippedReason")
+            outcome = f"not applied: {reason}" if reason else "failed"
+        rows.append(("Force download", outcome))
+    _render_key_value_table(rows, console=console)
 
 
 def render_list(links, detail=False, *, filtered=False, console=None):

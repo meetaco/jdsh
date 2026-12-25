@@ -7,6 +7,8 @@
 
 The reviewed commit is an ancestor of the PR base `main` at `65a2e42`. This report describes that historical source snapshot; later changes on `main` may alter individual findings or line references. The config filename discrepancy noted in the detailed notes was subsequently addressed on `main`.
 
+Since this review, JDSH refuses non-loopback hosts unless `ALLOW_INSECURE_REMOTE = true` is set, and the README tells remote users to keep the API bound to localhost. The open item below still depends on how JDownloader itself is deployed. No new audit has been run.
+
 ## Results
 
 This quick, source-only pass has three blocked coverage units for terminal rendering, response-size handling, and URL input semantics. Those are validation gaps, not confirmed vulnerabilities.
