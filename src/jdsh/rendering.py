@@ -116,6 +116,11 @@ def print_help(*, console=None):
     add_cmd("accounts", "[--json] | --refresh/--enable/--disable <id>...", "Inspect or manage hoster accounts")
     add_cmd("replace", "<uuid> <url>", "Replace a dead link URL")
 
+    add_section("Monitoring")
+    add_cmd("limit", "[<speed>|off] [--json]", "Show or set the download speed limit")
+    add_cmd("extraction", "[--json]", "List archives being extracted or queued")
+    add_cmd("captcha", "[list|save|solve|skip] [<id>] [<value>]", "Handle pending captchas; see jd captcha --help")
+
     add_section("Utils")
     add_cmd("doctor", "[--json]", "Diagnose configuration and JDownloader connectivity")
     add_cmd("version", "", "Show shell and core versions")
@@ -583,6 +588,39 @@ def render_move_completed(payload, *, console=None):
         rows.append(("Note", "DefaultDownloadFolder and CleanupAfterDownloadAction were left unchanged"))
 
     _render_key_value_table(rows, console=console)
+
+
+def render_speed_limit(payload, *, console=None):
+    limit = payload["bytesPerSecond"]
+    stored = "unknown" if limit is None else f"{utils.human_size(limit)}/s"
+    render_message(f"Speed limit: {stored}" if payload["enabled"] else f"Speed limit: off (stored: {stored})",
+                   console=console)
+
+
+def _render_records(records, columns, empty, *, console=None):
+    console = Console() if console is None else console
+    if not records:
+        render_message(empty, console=console)
+        return
+    table = Table(box=box.SIMPLE)
+    for heading, _ in columns:
+        table.add_column(heading, overflow="fold")
+    for record in records:
+        table.add_row(*(_safe_text("-" if record.get(key) is None else record[key], keep_newlines=False)
+                        for _, key in columns))
+    console.print(table)
+
+
+def render_extraction(jobs, *, console=None):
+    _render_records(jobs, (("Controller ID", "controllerId"), ("Status", "controllerStatus"),
+                           ("Type", "type"), ("Archive", "archiveName")),
+                    "No archives are being extracted or queued.", console=console)
+
+
+def render_captchas(jobs, *, console=None):
+    _render_records(jobs, (("ID", "id"), ("Host", "hoster"), ("Type", "type"),
+                           ("Link ID", "link"), ("Explanation", "explain")),
+                    "No captchas are listed as pending.", console=console)
 
 
 def render_message(message, *, console=None):

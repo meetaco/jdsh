@@ -228,6 +228,14 @@ def request_online_check(device, link_ids, package_ids=()) -> None:
     require_accepted(start_online_status_check(device, link_ids, package_ids), "check")
 
 
+def extraction_queue(device) -> List[Dict[str, Any]]:
+    """Archives being extracted or waiting to be."""
+    jobs = device.action("/extraction/getQueue", [])
+    if not isinstance(jobs, list) or not all(isinstance(job, dict) for job in jobs):
+        raise ServiceError("JDownloader returned an invalid extraction queue")
+    return jobs
+
+
 def core_revision(device) -> Any:
     return device.action("/jd/getCoreRevision", [])
 

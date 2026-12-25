@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import sys
 
-from . import accounts, arguments, config, doctor, extensions, move_completed, rendering, services, stats, tui, url_inputs, url_redaction, utils
+from . import accounts, arguments, captcha, config, doctor, extensions, move_completed, rendering, services, speed_limit, stats, tui, url_inputs, url_redaction, utils
 from .errors import JDShError
 from .queue_view import normalize_search
 from .client import JDClient
@@ -234,6 +234,34 @@ def cmd_move_completed(device, args, *, console=None):
     _emit(args, payload, rendering.render_move_completed, console=console)
 
 
+def cmd_limit(device, args, *, console=None):
+    if args.speed is None:
+        payload = speed_limit.get_speed_limit(device)
+    else:
+        payload = speed_limit.set_speed_limit(device, args.speed)
+    _emit(args, payload, rendering.render_speed_limit, console=console)
+
+
+def cmd_extraction(device, args, *, console=None):
+    _emit(args, services.extraction_queue(device), rendering.render_extraction, console=console)
+
+
+def cmd_captcha(device, args, *, console=None):
+    if args.action == "list":
+        _emit(args, captcha.list_captchas(device), rendering.render_captchas, console=console)
+        return
+    captcha_id = args.values[0]
+    if args.action == "save":
+        kind = captcha.save_captcha_image(device, captcha_id, args.values[1])
+        rendering.render_message(f"Saved {kind} captcha image to {utils.sanitize_terminal_text(args.values[1], keep_newlines=False)}", console=console)
+    elif args.action == "solve":
+        captcha.solve_captcha(device, captcha_id, args.values[1])
+        rendering.render_message("Submitted the captcha answer.", console=console)
+    else:
+        captcha.skip_captcha(device, captcha_id)
+        rendering.render_message("Submitted the captcha skip request.", console=console)
+
+
 def cmd_version(device, args, *, console=None):
     """``device`` is None when JDownloader cannot be reached."""
     rendering.render_message(f"JDSH v{config.VERSION}", console=console)
@@ -270,6 +298,9 @@ _HANDLERS = {
     'reset': cmd_download_setting, 'priority': cmd_download_setting,
     'rename': cmd_download_setting, 'directory': cmd_download_setting,
     'move-completed': cmd_move_completed,
+    'limit': cmd_limit,
+    'extraction': cmd_extraction,
+    'captcha': cmd_captcha,
     'version': cmd_version,
 }
 

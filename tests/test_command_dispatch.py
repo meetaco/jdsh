@@ -23,6 +23,8 @@ COMMAND_LINES = [
     "move-completed", "move-completed --disable", "move-completed --incomplete /a --completed /b",
     "extensions status eventscripter", "extensions install eventscripter",
     "extensions enable eventscripter", "extensions disable eventscripter",
+    "limit", "limit 2M", "limit off --json", "extraction", "extraction --json",
+    "captcha", "captcha save 1 image.png", "captcha solve 1 abc", "captcha skip 1",
 ]
 
 
@@ -36,7 +38,7 @@ class CommandDispatchTests(unittest.TestCase):
         self.assertEqual(set(cli._HANDLERS), commands)
 
     def test_every_command_line_dispatches(self):
-        boundaries = ("accounts", "extensions", "move_completed", "rendering", "url_inputs")
+        boundaries = ("accounts", "captcha", "extensions", "move_completed", "rendering", "speed_limit", "url_inputs")
         services = MagicMock()
         services.download_status.return_value = ("RUNNING", [])
         patches = [patch.object(cli, name, MagicMock()) for name in boundaries]

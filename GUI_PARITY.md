@@ -39,14 +39,14 @@ Legend:
 | Accounts | Refresh accounts | ✅ | ❌ | `jd accounts --refresh ID`. |
 | Accounts | Enable / disable accounts | ✅ | ❌ | `jd accounts --enable ID` / `--disable ID`. |
 | Accounts | Add / remove accounts | ❌ | ❌ | Must avoid leaking credentials in output/history. |
-| Extraction | Queue / archive status | ❌ | ❌ | extraction API available. |
+| Extraction | Queue / archive status | 🟡 | ❌ | `jd extraction` lists the active and queued archives. |
 | Extraction | Start / cancel extraction | ❌ | ❌ | extraction API available. |
 | Extraction | Archive settings | ❌ | ❌ | extraction API available. |
-| Settings | Speed limit / pause | 🟡 | ❌ | Controller controls exist; ergonomic config commands missing. |
+| Settings | Speed limit / pause | ✅ | ❌ | `jd limit`, `jd pause`. |
 | Settings | Max simultaneous downloads | ❌ | ❌ | Add human-friendly config wrapper. |
 | Settings | Per-host / chunk limits | ❌ | ❌ | Add human-friendly config wrapper. |
-| Captcha | See pending captcha | ⚪ | ❌ | Investigate local API surface and headless flow. |
-| Captcha | Submit captcha response | ⚪ | ❌ | Investigate local API surface and 2Captcha interaction. |
+| Captcha | See pending captcha | 🟡 | ❌ | `jd captcha`; listed only while a JD solver is waiting. |
+| Captcha | Submit captcha response | 🟡 | ❌ | `jd captcha solve` / `skip` for image captchas. |
 | Reconnect | State / trigger reconnect | ⚪ | ❌ | Investigate API and GUI behavior. |
 | TUI | Select links / packages | ❌ | ✅ | Space marks links, p marks a whole package; e/r/f/c act on the marks. |
 | TUI | Link details / diagnosis pane | ❌ | ✅ | d opens read-only selected-link diagnosis using the CLI service; q returns. |
