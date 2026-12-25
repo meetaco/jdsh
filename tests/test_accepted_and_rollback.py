@@ -45,8 +45,11 @@ class RefusedRequestTests(unittest.TestCase):
         client = JDClient(api=MagicMock())
         client.device = MagicMock()
         client.device.downloadcontroller.stop_downloads.return_value = False
-        with self.assertRaisesRegex(ServiceError, "did not accept the stop request"):
-            client.toggle_state("RUNNING")
+        client.device.downloadcontroller.start_downloads.return_value = False
+        for state, action in (("RUNNING", "stop"), ("STOPPED_STATE", "start")):
+            with self.subTest(action=action), \
+                    self.assertRaisesRegex(ServiceError, f"did not accept the {action} request"):
+                client.toggle_state(state)
 
 
 class RollbackTests(unittest.TestCase):
@@ -63,12 +66,27 @@ class RollbackTests(unittest.TestCase):
             move_completed._apply_config_updates(device, self.UPDATES)
         message = str(caught.exception)
         self.assertIn("update for third", message)
-        self.assertIn("still have their new values: second.", message)
+        self.assertIn("may still have their new values: second.", message)
 
     def test_successful_rollback_keeps_the_original_error(self):
         device = MagicMock()
         device.action.side_effect = [True, False, True]
         with self.assertRaisesRegex(ServiceError, "update for second$"):
+            move_completed._apply_config_updates(device, self.UPDATES)
+
+    def test_write_with_no_answer_is_restored_too(self):
+        device = MagicMock()
+        device.action.side_effect = [True, ConnectionError("lost"), True, True]
+        with self.assertRaisesRegex(ConnectionError, "lost"):
+            move_completed._apply_config_updates(device, self.UPDATES)
+        self.assertEqual(
+            [(call.args[1][2], call.args[1][3]) for call in device.action.call_args_list],
+            [("first", "new"), ("second", "new"), ("second", "old"), ("first", "old")])
+
+    def test_unanswered_write_that_cannot_be_restored_is_named(self):
+        device = MagicMock()
+        device.action.side_effect = [ConnectionError("lost"), ConnectionError("still lost")]
+        with self.assertRaisesRegex(ServiceError, "may still have their new values: first[.]"):
             move_completed._apply_config_updates(device, self.UPDATES)
 
 
