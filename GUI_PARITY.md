@@ -18,11 +18,11 @@ Legend:
 | Downloads | Queue listing | ✅ | 🟡 | CLI now shows state, availability, host and reason; TUI remains limited. |
 | Downloads | Raw link details | ✅ | ❌ | `jd ls -d`, `jd show <id>`. |
 | Downloads | Explain idle/waiting link | ✅ | ✅ | `jd why <id>` distinguishes JD-provided, inferred and unknown reasons. |
-| Downloads | Availability re-check | ✅ | ❌ | `jd check <id>` / `jd check --all`. |
+| Downloads | Availability re-check | ✅ | ✅ | `jd check <id>` / `jd check --all`; TUI `c` checks the selected link. |
 | Downloads | Start / stop controller | ✅ | ✅ | Existing controls. |
-| Downloads | Enable / disable selection | ✅ | ❌ | `jd enable` / `jd disable`, link IDs and `--package`. |
-| Downloads | Force download | ✅ | ❌ | `jd force`, link IDs and `--package`. |
-| Downloads | Resume / reset / unskip | 🟡 | ❌ | `jd resume` and `jd reset --yes` available; unskip remains pending. |
+| Downloads | Enable / disable selection | ✅ | 🟡 | `jd enable` / `jd disable`, link IDs and `--package`; TUI `e` acts on one link. |
+| Downloads | Force download | ✅ | 🟡 | `jd force`, link IDs and `--package`; TUI `f` acts on one link. |
+| Downloads | Resume / reset / unskip | 🟡 | 🟡 | `jd resume` and `jd reset --yes` available; TUI `r` resumes one link; unskip remains pending. |
 | Downloads | Rename link / package | ✅ | ❌ | `jd rename NAME --link ID` or `--package ID`. |
 | Downloads | Priority | ✅ | ❌ | `jd priority LEVEL`, with explicit link/package selection. |
 | Downloads | Download directory | ✅ | ❌ | `jd directory PATH --package ID`; path is on the JD machine. |
@@ -35,9 +35,9 @@ Legend:
 | LinkGrabber | Enable / disable / priority | ❌ | ❌ | Implement after Downloads actions. |
 | LinkGrabber | Rename / move / destination | ❌ | ❌ | Implement after Downloads actions. |
 | LinkGrabber | Variants | ❌ | ❌ | Needs command design. |
-| Accounts | List accounts / status | ❌ | ❌ | accountsV2 API available. |
-| Accounts | Refresh accounts | ❌ | ❌ | accountsV2 API available. |
-| Accounts | Enable / disable accounts | ❌ | ❌ | accountsV2 API available. |
+| Accounts | List accounts / status | ✅ | ❌ | `jd accounts`; credentials are never requested. |
+| Accounts | Refresh accounts | ✅ | ❌ | `jd accounts --refresh ID`. |
+| Accounts | Enable / disable accounts | ✅ | ❌ | `jd accounts --enable ID` / `--disable ID`. |
 | Accounts | Add / remove accounts | ❌ | ❌ | Must avoid leaking credentials in output/history. |
 | Extraction | Queue / archive status | ❌ | ❌ | extraction API available. |
 | Extraction | Start / cancel extraction | ❌ | ❌ | extraction API available. |
@@ -101,8 +101,9 @@ The header now shows last successful refresh age and consecutive failed status
 polls, with retry feedback and recovery through the existing connection.
 Selected-link details/diagnosis now use the same service as jd why, with explicit
 refresh and scrollable text. Local name search is also available via / with
-Unicode matching and no extra status queries. Package hierarchy and action
-shortcuts remain pending and should use the underlying CLI operations.
+Unicode matching and no extra status queries. Single-link enable/disable, resume,
+force and availability-check shortcuts use the same service layer. Package
+hierarchy and multiple selection remain pending.
 
 ## Diagnostic policy
 

@@ -487,6 +487,7 @@ def render_doctor(report, *, console=None):
         rows.append(("Loopback", "yes" if settings.get("isLoopback") else "no"))
         rows.append(("Insecure Remote", "allowed" if settings.get("allowInsecureRemote") else "blocked"))
         rows.append(("Refresh Rate", f"{settings.get('refreshRate')}s"))
+        rows.append(("Timeout", f"{settings.get('timeout')}s"))
 
     if report.get("connected"):
         rows.append(("Connection", "OK"))

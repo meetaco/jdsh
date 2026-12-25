@@ -22,7 +22,7 @@ classifiers = [
 ]
 
 [project.urls]
-"Homepage" = "https://github.com/al00x/jdsh"
+"Homepage" = "https://github.com/meetaco/jdsh"
 
 [project.scripts]
 jd = "jdsh.cli:main"

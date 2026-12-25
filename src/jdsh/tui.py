@@ -279,6 +279,12 @@ def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, 
     return Panel(table, title=title, border_style="cyan" if navigation.pane == 1 else "dim white", box=box.ROUNDED)
 
 
+def _key_help(width):
+    if width < 100:
+        return "j/k Tab | / Find d Info | e On/Off r Resume f Force c Check | s Start/Stop ^C"
+    return "j/k Tab PgUp/Dn Home/End | / Search d Details | e On/Off r Resume f Force c Check | s Start/Stop ^C"
+
+
 def _build_footer(navigation, width, search):
     pane = navigation.pane
     count = len(navigation.rows[pane])
@@ -288,7 +294,7 @@ def _build_footer(navigation, width, search):
     query_label = "" if search is None or search.query is None else " | /" + search.query
     footer_text = Text(
         f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{query_label}\n"
-        "j/k | Tab | PgUp/Dn | Home/End | / Search | d Details | e/r/f/c | s Start/Stop | ^C",
+        + _key_help(width),
         no_wrap=True, overflow="ellipsis",
     )
     return Align.center(search.prompt(width) if search is not None and search.editing else footer_text)
