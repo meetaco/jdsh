@@ -120,9 +120,12 @@ class ExtensionApiFallbackTests(unittest.TestCase):
         self.assertIn("jd extensions enable eventscripter", message)
 
     def test_disable_reads_enabled_from_extensions_api(self):
-        device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=True)
-        payload = move_completed.disable_move_completed(device)
-        self.assertIs(payload["eventScripterEnabled"], True)
+        # None means the extensions API fails; disable must still succeed.
+        for state in (True, False, None):
+            with self.subTest(ext_enabled=state):
+                device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=state)
+                payload = move_completed.disable_move_completed(device)
+                self.assertIs(payload["eventScripterEnabled"], state)
 
     def test_status_is_unknown_when_extensions_api_fails(self):
         device = FakeConfigDevice(es_has_enabled_key=False, ext_enabled=None)
