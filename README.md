@@ -191,7 +191,7 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 ### Commands Overview
 
 ```bash
-╭─ JDSH v1.0.1 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ JDSH v2.0.0 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                                                                                                                                                              │
 │    Dashboard                                                                                                                                                                                                                                 │
 │    jd                                                                                                      Launch the Interactive TUI                                                                                                        │
@@ -496,6 +496,8 @@ to a completed directory once the package finishes:
   Files extracted outside `--incomplete` stay where they are, and nothing is
   moved when an archive contains another archive. It cannot be combined with
   `--include-archives`, and relies on JDownloader extracting automatically.
+  After a failed move, the package's downloads stay in place while the
+  `[jdsh] move-completed:` line remains in its comment.
 - Run `jd move-completed` without options (or with `--json`) to inspect the
   current settings, and `jd move-completed --disable` to remove the JDSH-managed
   script without touching other Event Scripter scripts

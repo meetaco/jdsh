@@ -226,6 +226,8 @@ def _validate_move(args, error):
 def _validate_stopmark(args, error):
     if args.id is not None and args.clear:
         error("give either LINK_ID or --clear, not both")
+    if args.as_json and (args.id is not None or args.clear):
+        error("--json cannot be combined with changes")
 
 
 def _validate_reset(args, error):

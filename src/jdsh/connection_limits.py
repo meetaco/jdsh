@@ -21,7 +21,8 @@ def count_value(value):
 
 
 def per_host_value(value):
-    return "off" if value.strip().lower() == "off" else count_value(value)
+    text = value.strip().lower()
+    return "off" if text == "off" else count_value(text)
 
 
 def _entries(device):

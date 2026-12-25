@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, call
 
 from jdsh import arguments, connection_limits, move_completed, queue_editing, services
 from jdsh.errors import ServiceError
-from jdsh.move_completed_script import build_extraction_script
+from jdsh.move_completed_script import build_event_script, build_extraction_script
 
 
 def _queue(links=(), packages=()):
@@ -81,6 +81,21 @@ class ControlTests(unittest.TestCase):
             device.action.side_effect = answers
             self.assertEqual(queue_editing.stop_mark(device)["state"], expected)
 
+    def test_stop_mark_changes_and_grabber_package_moves(self):
+        device = _queue([{"uuid": 5}], [{"uuid": 1}])
+        queue_editing.set_stop_mark(device, 5)
+        queue_editing.clear_stop_mark(device)
+        queue_editing.move_packages(device, [1], grabber=True)
+        self.assertEqual(_mutations(device), [
+            call("/downloadsV2/setStopMark", [5, -1]),
+            call("/downloadsV2/removeStopMark", []),
+            call("/linkgrabberv2/movePackages", [[1], -1]),
+        ])
+        for argv in ("stopmark 1 --json", "stopmark --clear --json"):
+            with self.assertRaises(SystemExit):
+                arguments.parse_args(argv.split())
+        self.assertEqual(connection_limits.per_host_value(" 2 "), 2)
+
     def test_grabber_settings_use_the_grabber_namespace(self):
         device = MagicMock()
         services.set_download_priority(device, "low", [1], grabber=True)
@@ -117,6 +132,16 @@ class ControlTests(unittest.TestCase):
 
 
 class ExtractionScriptConfigTests(unittest.TestCase):
+    def test_status_reports_a_missing_extraction_entry(self):
+        finished = {"script": build_event_script("/a", "/b", after_extraction=True), "enabled": True,
+                    "eventTrigger": "ON_PACKAGE_FINISHED"}
+        device = MagicMock()
+        device.action.side_effect = lambda path, params: [
+            {"key": "Scripts", "value": [finished]}, {"key": "Enabled", "value": True}]
+        status = move_completed.get_move_completed_status(device)
+        self.assertFalse(status["configured"])
+        self.assertIn("after-extraction", status["inactiveReason"])
+
     def test_upsert_adds_and_removes_the_second_entry(self):
         finished = {"script": move_completed.build_event_script("/a", "/b")}
         extracted = {"script": build_extraction_script("/a", "/b")}
@@ -128,19 +153,20 @@ class ExtractionScriptConfigTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is required to run the event script")
 class ExtractionScriptTests(unittest.TestCase):
-    def run_script(self, *, extracted, finished=True, status="SUCCESSFUL", existing=(), fail=()):
+    def run_script(self, *, extracted, finished=True, status="SUCCESSFUL", existing=(), fail=(),
+                   own_archive="B", initial_comment="", then_package_finishes=False):
         downloads = ["/dl/inc/P/a.rar"]
         harness = f"""
 const files = new Set({json.dumps([*downloads, *extracted, *existing])});
 const fail = new Set({json.dumps(list(fail))});
-const calls = []; let comment = "";
+const calls = []; let comment = {json.dumps(initial_comment)}; let done = {json.dumps(finished)};
 const pkg = {{
-  isFinished: () => {json.dumps(finished)}, getUUID: () => 7, getDownloadFolder: () => "/dl/inc/P",
+  isFinished: () => done, getUUID: () => 7, getDownloadFolder: () => "/dl/inc/P",
   getComment: () => comment, setComment: (value) => {{ comment = value; }},
-  getDownloadLinks: () => [{{ isFinished: () => true, getArchive: () => ({{}}),
+  getDownloadLinks: () => [{{ isFinished: () => true, getArchive: () => ({{ getArchiveID: () => {json.dumps(own_archive)} }}),
     getExtractionStatus: () => {json.dumps(status)}, getDownloadPath: () => {json.dumps(downloads[0])} }}],
 }};
-global.archive = {{ getParentArchive: () => null, getDownloadLinks: () => [{{ getPackage: () => pkg }}],
+global.archive = {{ getArchiveID: () => "A", getParentArchive: () => null, getDownloadLinks: () => [{{ getPackage: () => pkg }}],
   getExtractedFiles: () => {json.dumps(list(extracted))} }};
 global.log = () => {{}};
 global.callAPI = (...args) => calls.push(args);
@@ -151,6 +177,10 @@ global.getPath = (p) => ({{
   moveTo: (dir) => {{ if (fail.has(p)) return false; files.delete(p); files.add(dir + "/" + p.split("/").pop()); return true; }},
 }});
 {build_extraction_script("/dl/inc", "/dl/done")}
+if ({json.dumps(then_package_finishes)}) {{
+  done = true; global.package = pkg;
+  {build_event_script("/dl/inc", "/dl/done", after_extraction=True)}
+}}
 console.log(JSON.stringify({{files: [...files].sort(), calls, comment}}));
 """
         result = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True)
@@ -168,6 +198,24 @@ console.log(JSON.stringify({{files: [...files].sort(), calls, comment}}));
                 out = self.run_script(extracted=["/dl/inc/P/movie.mkv"], **kwargs)
                 self.assertEqual(out["files"], ["/dl/done/P/movie.mkv", "/dl/inc/P/a.rar"])
                 self.assertEqual(out["calls"], [])
+
+    def test_package_finishing_after_extraction_still_moves_downloads(self):
+        out = self.run_script(extracted=["/dl/inc/P/movie.mkv"], finished=False,
+                              then_package_finishes=True)
+        self.assertEqual(out["files"], ["/dl/done/P/a.rar", "/dl/done/P/movie.mkv"])
+        self.assertEqual(len(out["calls"]), 1)
+
+    def test_own_status_need_not_be_stored_yet(self):
+        out = self.run_script(extracted=["/dl/inc/P/m"], status="RUNNING", own_archive="A")
+        self.assertIn("/dl/done/P/a.rar", out["files"])
+
+    def test_earlier_failure_keeps_its_notice_and_blocks_the_final_move(self):
+        notice = "[jdsh] move-completed: earlier"
+        out = self.run_script(extracted=["/dl/inc/P/m"], initial_comment=notice,
+                              then_package_finishes=True)
+        self.assertEqual(out["comment"], notice)
+        self.assertEqual(out["files"], ["/dl/done/P/m", "/dl/inc/P/a.rar"])
+        self.assertEqual(out["calls"], [])
 
     def test_outside_nested_conflict_and_failure(self):
         outside = self.run_script(extracted=["/elsewhere/x"])
