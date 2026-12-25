@@ -8,6 +8,7 @@ from rich.console import Console
 
 from jdsh import arguments, cli, services
 from jdsh.download_selection import SELECTED_COMMANDS, select_downloads
+from test_errors import model_queue
 
 
 class SelectionTests(unittest.TestCase):
@@ -223,6 +224,7 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_replacement_false_add_keeps_original_false_remove_reports_partial(self):
         device = MagicMock()
+        model_queue(device, 1, [])
         device.linkgrabber.add_links.return_value = False
         with self.assertRaisesRegex(services.ReplacementError, 'original was not removed'):
             services.replace_download(device, 1, 'https://example.org')
@@ -232,7 +234,7 @@ class ReviewRegressionTests(unittest.TestCase):
         device.linkgrabber.add_links.return_value = {'id': 42}
         device.linkgrabber.is_collecting.return_value = False
         device.linkgrabber.query_links.return_value = [{'uuid': 7, 'availability': 'ONLINE'}]
-        device.downloads.query_links.return_value = [{'uuid': 7}]
+        model_queue(device, 1, [7])
         device.downloads.remove_links.return_value = False
         with patch.object(services, 'REPLACE_SETTLE_SECONDS', 0), \
                 self.assertRaisesRegex(services.ReplacementError, 'Replacement was added'):

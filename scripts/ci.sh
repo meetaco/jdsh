@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 uvx ruff@0.14.0 check src tests
 
-read -ra pythons <<<"${JDSH_CI_PYTHONS:-3.8 3.13}"
+read -ra pythons <<<"${JDSH_CI_PYTHONS:-3.10 3.13}"
 if ((${#pythons[@]} == 0)); then
     echo "JDSH_CI_PYTHONS names no Python version" >&2
     exit 1

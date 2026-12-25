@@ -121,6 +121,10 @@ def print_help(*, console=None):
     add_cmd("version", "", "Show shell and core versions")
     add_cmd("help", "", "Show this help message")
 
+    add_section("Global options")
+    add_cmd("--config", "<path> [COMMAND]", "Read settings from this file (or set JDSH_CONFIG)")
+    add_cmd("--version (-V)", "", "Show the shell version without connecting")
+
     examples = Text.from_markup(
         "[dim]# command options:[/]\n"
         "[bold cyan]jd add --help[/]\n\n"

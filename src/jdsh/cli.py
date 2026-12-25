@@ -1,6 +1,7 @@
 import logging
 import os
 from contextlib import contextmanager
+from pathlib import Path
 import sys
 
 from . import accounts, arguments, config, doctor, extensions, move_completed, rendering, services, stats, tui, url_inputs, url_redaction, utils
@@ -234,6 +235,7 @@ def cmd_move_completed(device, args, *, console=None):
 
 
 def cmd_version(device, args, *, console=None):
+    """``device`` is None when JDownloader cannot be reached."""
     rendering.render_message(f"JDSH v{config.VERSION}", console=console)
     try:
         revision = services.core_revision(device)
@@ -243,8 +245,8 @@ def cmd_version(device, args, *, console=None):
     rendering.render_message(f"JD Core: {revision}", console=console)
 
 
-def cmd_doctor(args, *, console=None):
-    report = doctor.run_doctor(client_factory=JDClient)
+def cmd_doctor(args, *, settings_path=None, console=None):
+    report = doctor.run_doctor(client_factory=JDClient, settings_path=settings_path)
     _emit(args, report, rendering.render_doctor, console=console)
     if not report["ok"]:
         raise SystemExit(1)
@@ -282,7 +284,26 @@ def _execute(action, *args):
         raise SystemExit(1) from e
 
 
+def _split_config(argv):
+    """Take a leading ``--config PATH`` off argv; it applies to every command."""
+    settings_path = None
+    while argv and (argv[0] == "--config" or argv[0].startswith("--config=")):
+        if argv[0] == "--config":
+            value, argv = (argv[1] if len(argv) > 1 else ""), argv[2:]
+        else:
+            value, argv = argv[0].partition("=")[2], argv[1:]
+        if not value:
+            print("jd: error: --config requires a file path", file=sys.stderr)
+            raise SystemExit(2)
+        settings_path = Path(value).expanduser()
+    return settings_path, argv
+
+
 def _main(argv, console=None):
+    settings_path, argv = _split_config(argv)
+    if argv in (["-V"], ["--version"]):
+        rendering.render_message(f"JDSH v{config.VERSION}", console=console)
+        return
     if argv in (["-h"], ["--help"]):
         rendering.print_help(console=console)
         return
@@ -291,10 +312,18 @@ def _main(argv, console=None):
         rendering.print_help(console=console)
         return
     if args is not None and args.command == "doctor":
-        cmd_doctor(args, console=console)
+        cmd_doctor(args, settings_path=settings_path, console=console)
+        return
+    if args is not None and args.command == "version":
+        try:
+            device = JDClient(config.load_settings(settings_path)).connect()
+        except JDShError:
+            logging.getLogger(__name__).debug("Version without a connection", exc_info=True)
+            device = None
+        cmd_version(device, args, console=console)
         return
 
-    settings = config.load_settings()
+    settings = config.load_settings(settings_path)
     client = JDClient(settings)
     device = client.connect()
     if args is None:
