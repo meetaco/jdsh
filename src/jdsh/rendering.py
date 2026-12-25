@@ -595,6 +595,9 @@ def render_speed_limit(payload, *, console=None):
     stored = "unknown" if limit is None else f"{utils.human_size(limit)}/s"
     render_message(f"Speed limit: {stored}" if payload["enabled"] else f"Speed limit: off (stored: {stored})",
                    console=console)
+    if payload["paused"]:
+        render_message("Downloads are paused: this is the temporary pause speed, not your limit.",
+                       console=console)
 
 
 def _render_records(records, columns, empty, *, console=None):

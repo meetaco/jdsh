@@ -517,10 +517,12 @@ GUI, which is useful on headless servers. `move-completed` needs the
 jd limit                  # show the current limit
 jd limit 2M               # 2 MiB/s; also 500k, 1.5G or plain bytes
 jd limit off              # disable, keeping the stored value
+                          # changes are refused while paused
 jd extraction             # archives being extracted or queued
 jd captcha                # pending captchas
 jd captcha save 123 c.png # write the image; an existing file is not replaced
 jd captcha solve 123 abcd
+jd captcha solve 123 -- -abc  # an answer starting with a hyphen
 jd captcha skip 123
 ```
 

@@ -2,6 +2,8 @@
 
 import base64
 import binascii
+import os
+import re
 
 from .errors import ServiceError, require_accepted
 
@@ -17,18 +19,27 @@ def save_captcha_image(device, captcha_id, path):
     """Write the captcha image to a new file; an existing file is never replaced."""
     data = device.action("/captcha/get", [captcha_id])
     header, _, encoded = data.partition(",") if isinstance(data, str) else ("", "", "")
-    if not header.startswith("data:image/") or not header.endswith(";base64"):
+    # The type is echoed to the terminal, so accept only a plain media type.
+    match = re.fullmatch(r"data:(image/[A-Za-z0-9.+-]+);base64", header)
+    if match is None:
         raise ServiceError("This captcha has no image; solve it in JDownloader or skip it")
     try:
-        image = base64.b64decode(encoded, validate=True)
+        image = base64.b64decode("".join(encoded.split()), validate=True)
     except (binascii.Error, ValueError) as error:
         raise ServiceError("JDownloader returned a damaged captcha image") from error
+    if not image:
+        raise ServiceError("JDownloader returned an empty captcha image")
     try:
-        with open(path, "xb") as stream:
-            stream.write(image)
+        stream = open(path, "xb")
+        try:
+            with stream:
+                stream.write(image)
+        except OSError:
+            os.unlink(path)  # Ours: a partial file would block the next attempt.
+            raise
     except OSError as error:
         raise ServiceError(f"Cannot write captcha image: {error}") from error
-    return header[len("data:"):-len(";base64")]
+    return match.group(1)
 
 
 def solve_captcha(device, captcha_id, solution):

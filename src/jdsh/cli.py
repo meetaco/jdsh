@@ -257,7 +257,7 @@ def cmd_captcha(device, args, *, console=None):
     elif args.action == "solve":
         captcha.solve_captcha(device, captcha_id, args.values[1])
         rendering.render_message("Submitted the captcha answer.", console=console)
-    else:
+    elif args.action == "skip":
         captcha.skip_captcha(device, captcha_id)
         rendering.render_message("Submitted the captcha skip request.", console=console)
 

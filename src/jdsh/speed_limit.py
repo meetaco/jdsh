@@ -2,6 +2,7 @@
 
 import re
 
+from .diagnostics import is_controller_paused
 from .errors import ServiceError
 from .move_completed import GENERAL_SETTINGS_INTERFACE, _find_entry, _query_config_entries, _set_config_entry
 
@@ -19,10 +20,12 @@ def speed_value(value):
     match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*(?:([kmg])(?:i?b)?|b)?(?:/s)?", text)
     if match is None:
         raise ValueError("speed limit must be 'off' or a size such as 500k, 2M or 1.5G (per second)")
-    result = int(float(match.group(1)) * _UNITS[match.group(2) or ""])
-    if not 1 <= result <= MAX_LIMIT:
+    # Check the float first: an enormous number becomes inf, which int() rejects
+    # with an error argparse does not turn into a usage message.
+    result = float(match.group(1)) * _UNITS[match.group(2) or ""]
+    if not 1 <= result < MAX_LIMIT + 1:
         raise ValueError(f"speed limit must be between 1 and {MAX_LIMIT} bytes per second")
-    return result
+    return int(result)
 
 
 def _entries(device):
@@ -33,13 +36,25 @@ def _entries(device):
     return limit, enabled
 
 
+def _is_paused(device):
+    return is_controller_paused(device.downloadcontroller.get_current_state())
+
+
 def get_speed_limit(device):
+    """While paused, the values are JDownloader's temporary pause speed."""
     limit, enabled = _entries(device)
-    return {"enabled": bool(enabled.get("value")), "bytesPerSecond": limit.get("value")}
+    value, switch = limit.get("value"), enabled.get("value")
+    if not isinstance(switch, bool) or not (value is None or type(value) is int):
+        raise ServiceError("JDownloader reported unreadable speed limit settings")
+    return {"enabled": switch, "bytesPerSecond": value, "paused": _is_paused(device)}
 
 
 def set_speed_limit(device, value):
     """Apply "off" (the stored limit is kept) or a limit in bytes per second."""
+    # Pausing stores a temporary speed in these settings and restores the old
+    # ones afterwards, so a change now would be lost or would undo the pause.
+    if _is_paused(device):
+        raise ServiceError("Cannot change the speed limit while paused; run 'jd pause off' first")
     limit, enabled = _entries(device)
     if value != "off":
         _set_config_entry(device, limit, value, "download speed limit")
