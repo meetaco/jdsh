@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, mock_open, patch
 
-from jdsh import cli, clipboard, rendering
+from jdsh import arguments, cli, clipboard, rendering
 from jdsh.client import (
     COMPACT_LINK_STATE_QUERY,
     DOWNLOAD_LINK_STATE_QUERY,
@@ -12,20 +12,10 @@ from jdsh.client import (
 )
 
 
-class ParseArgsCompatibilityTests(unittest.TestCase):
-    def test_parse_args_delegates_and_returns_the_same_namespace(self):
-        argv = ["status"]
-        result = SimpleNamespace(command="status")
-        with patch.object(cli.arguments, "parse_args", return_value=result) as parse:
-            self.assertIs(cli._parse_args(argv), result)
-        parse.assert_called_once_with(argv)
-        self.assertIs(parse.call_args.args[0], argv)
-
-
 class CmdAddTests(unittest.TestCase):
     def test_file_lines_trim_whitespace_ignore_blanks_and_dedupe(self):
         device = MagicMock()
-        args = cli._parse_args(["add", "-f", "links.txt"])
+        args = arguments.parse_args(["add", "-f", "links.txt"])
         reader = mock_open(read_data=" https://a.example \r\n\r\n  \nhttps://b.example\nhttps://a.example")
         with patch("builtins.open", reader):
             cli._execute(cli.cmd_add, device, args)
@@ -39,7 +29,7 @@ class CmdAddTests(unittest.TestCase):
 
     def test_combines_all_sources_in_order(self):
         device = MagicMock()
-        args = cli._parse_args(["add", "https://pos.example", "-f", "links.txt", "--clipboard"])
+        args = arguments.parse_args(["add", "https://pos.example", "-f", "links.txt", "--clipboard"])
         with patch("builtins.open", mock_open(read_data="https://pos.example\nhttps://file.example\n")), patch.object(
             clipboard, "read_clipboard_links", return_value=["https://file.example", "https://clip.example"]
         ):
@@ -52,7 +42,7 @@ class CmdAddTests(unittest.TestCase):
                       UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid byte")):
             with self.subTest(error=error):
                 device = MagicMock()
-                args = cli._parse_args(["add", "https://pos.example", "--file", "links.txt"])
+                args = arguments.parse_args(["add", "https://pos.example", "--file", "links.txt"])
                 with patch("builtins.open", side_effect=error), patch("sys.stderr", new_callable=io.StringIO) as stderr:
                     with self.assertRaises(SystemExit) as ctx:
                         cli._execute(cli.cmd_add, device, args)
@@ -62,7 +52,7 @@ class CmdAddTests(unittest.TestCase):
 
     def test_empty_file_prevents_empty_submission(self):
         device = MagicMock()
-        args = cli._parse_args(["add", "--file", "links.txt"])
+        args = arguments.parse_args(["add", "--file", "links.txt"])
         with patch("builtins.open", mock_open(read_data="\n  \n")), patch("sys.stderr", new_callable=io.StringIO) as stderr:
             with self.assertRaises(SystemExit) as ctx:
                 cli._execute(cli.cmd_add, device, args)
@@ -72,7 +62,7 @@ class CmdAddTests(unittest.TestCase):
 
     def test_combines_positional_and_clipboard_links_with_ordered_dedupe(self):
         device = MagicMock()
-        args = SimpleNamespace(clipboard=True, urls=["https://pos.example", "https://dup.example"])
+        args = SimpleNamespace(file=None, clipboard=True, urls=["https://pos.example", "https://dup.example"])
         with patch.object(
             clipboard,
             "read_clipboard_links",
@@ -88,14 +78,14 @@ class CmdAddTests(unittest.TestCase):
 
     def test_preserves_existing_positional_whitespace_normalization(self):
         device = MagicMock()
-        args = SimpleNamespace(clipboard=False, urls=["https://a.example https://b.example"])
+        args = SimpleNamespace(file=None, clipboard=False, urls=["https://a.example https://b.example"])
         cli._execute(cli.cmd_add, device, args)
         payload = device.linkgrabber.add_links.call_args.args[0][0]
         self.assertEqual(payload["links"], "https://a.example,https://b.example")
 
     def test_clipboard_error_goes_to_stderr_and_exits_one(self):
         device = MagicMock()
-        args = SimpleNamespace(clipboard=True, urls=[])
+        args = SimpleNamespace(file=None, clipboard=True, urls=[])
         with patch.object(
             clipboard,
             "read_clipboard_links",

@@ -21,12 +21,7 @@ from .tui_actions import describe_action, execute_link_action
 from .tui_details import Details
 from .tui_navigation import KeyDecoder, Navigation, WINDOWS_KEYS
 from .tui_search import Search
-# Readable compatibility aliases; patch loop constants in tui_runtime.
-from .tui_runtime import (
-    MIN_REFRESH_SECONDS as MIN_REFRESH_SECONDS,
-    OPERATION_ERROR_SECONDS as OPERATION_ERROR_SECONDS,
-    run_loop,
-)
+from .tui_runtime import run_loop
 
 msvcrt = None
 
@@ -343,14 +338,6 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
         Layout(footer, size=2),
     )
     return layout
-
-
-def _poll_stats(client):
-    """Compatibility helper; the loop calls tui_runtime.poll_stats directly.
-
-    Patch tui_runtime.poll_stats to replace polling in the running dashboard.
-    """
-    return tui_runtime.poll_stats(client)
 
 
 def run(client, *, console=None, keyboard=None, clock=None, sleep=None):

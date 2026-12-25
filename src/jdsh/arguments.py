@@ -28,20 +28,6 @@ def _value_type(validate):
     return parse
 
 
-def _download_id(value):
-    try:
-        return download_id(value)
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(str(error)) from error
-
-
-def _account_id(value):
-    try:
-        return account_id(value)
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(str(error)) from error
-
-
 def _build_parser_with_commands():
     parser = argparse.ArgumentParser(prog="jd", add_help=False)
     # The CLI handles no-command help and no-argument TUI startup separately.
@@ -94,13 +80,13 @@ def _build_parser_with_commands():
     p_gr.add_argument("--search", metavar="TEXT", help="Case-insensitive link name substring")
     p_gr.add_argument("--host", action="append", metavar="HOST", help="Case-insensitive exact host (outer whitespace ignored); repeat to match any host")
     p_gr.add_argument("--availability", action="append", type=str.upper, choices=AVAILABILITIES, help="JD availability; repeated values match any")
-    p_gr.add_argument("--package", action="append", type=_download_id, metavar="ID", help="LinkGrabber package ID; repeat for multiple packages")
-    p_gr.add_argument("--job", action="append", type=_download_id, metavar="ID", help="Add job ID returned by jd add; repeat for multiple jobs")
+    p_gr.add_argument("--package", action="append", type=_value_type(download_id), metavar="ID", help="LinkGrabber package ID; repeat for multiple packages")
+    p_gr.add_argument("--job", action="append", type=_value_type(download_id), metavar="ID", help="Add job ID returned by jd add; repeat for multiple jobs")
     p_gr.add_argument("--json", action="store_true", dest="as_json", help="Print queried link records as JSON (includes URLs and detail fields)")
 
     p_confirm = command("confirm", 'Move selected LinkGrabber links/packages to the queue; requires link IDs, --package ID, or --all. Does not explicitly start the controller; JD auto-start settings may apply.', allow_abbrev=False)
-    p_confirm.add_argument("uuids", nargs="*", type=_download_id, metavar="ID", help="LinkGrabber link ID shown by jd grabber")
-    p_confirm.add_argument("--package", action="append", type=_download_id, metavar="ID", help="LinkGrabber package ID shown by jd grabber; repeat for multiple packages")
+    p_confirm.add_argument("uuids", nargs="*", type=_value_type(download_id), metavar="ID", help="LinkGrabber link ID shown by jd grabber")
+    p_confirm.add_argument("--package", action="append", type=_value_type(download_id), metavar="ID", help="LinkGrabber package ID shown by jd grabber; repeat for multiple packages")
     p_confirm.add_argument("--all", action="store_true", dest="all_links", help="Explicitly select all pending packages; cannot be combined with IDs")
     command("start", 'Start or resume the download controller.')
     command("stop", 'Stop the download controller.')
@@ -116,9 +102,9 @@ def _build_parser_with_commands():
     command("clear", 'Remove finished links from the queue; downloaded files are kept.')
     p_accounts = command("accounts", 'List or manage JDownloader hoster accounts without printing credentials.', allow_abbrev=False)
     account_ops = p_accounts.add_mutually_exclusive_group()
-    account_ops.add_argument("--refresh", nargs="+", action="extend", type=_account_id, metavar="ID", help="Refresh status for the given account IDs")
-    account_ops.add_argument("--enable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Enable the given account IDs")
-    account_ops.add_argument("--disable", nargs="+", action="extend", type=_account_id, metavar="ID", help="Disable the given account IDs")
+    account_ops.add_argument("--refresh", nargs="+", action="extend", type=_value_type(account_id), metavar="ID", help="Refresh status for the given account IDs")
+    account_ops.add_argument("--enable", nargs="+", action="extend", type=_value_type(account_id), metavar="ID", help="Enable the given account IDs")
+    account_ops.add_argument("--disable", nargs="+", action="extend", type=_value_type(account_id), metavar="ID", help="Disable the given account IDs")
     p_accounts.add_argument("--json", action="store_true", dest="as_json", help="Print account list as JSON (credentials omitted)")
     command("version", 'Show JDSH and JDownloader core versions.')
     p_doctor = command("doctor", 'Diagnose local JDSH configuration and JDownloader connectivity.')
@@ -132,8 +118,8 @@ def _build_parser_with_commands():
 
     def selection_options(target):
         target.allow_abbrev = False
-        target.add_argument("uuids", nargs="*", type=_download_id, metavar="ID", help="Download link IDs shown by jd ls")
-        target.add_argument("--package", action="append", type=_download_id, default=None, metavar="ID", help="Package ID shown by jd ls --packages; repeat for multiple packages")
+        target.add_argument("uuids", nargs="*", type=_value_type(download_id), metavar="ID", help="Download link IDs shown by jd ls")
+        target.add_argument("--package", action="append", type=_value_type(download_id), default=None, metavar="ID", help="Package ID shown by jd ls --packages; repeat for multiple packages")
 
     descriptions = {
         "enable": "Enable selected download links or packages. Does not start the controller.",
@@ -157,12 +143,12 @@ def _build_parser_with_commands():
     p_rename = command("rename", "Rename one link or package; link renaming can also rename an existing downloaded file.", allow_abbrev=False)
     p_rename.add_argument("name", type=_value_type(nonblank_text), metavar="NAME", help="New name (quote names containing spaces)")
     rename_target = p_rename.add_mutually_exclusive_group(required=True)
-    rename_target.add_argument("--link", action=_SingleTarget, type=_download_id, metavar="ID", help="One download link ID")
-    rename_target.add_argument("--package", action=_SingleTarget, type=_download_id, metavar="ID", help="One package ID")
+    rename_target.add_argument("--link", action=_SingleTarget, type=_value_type(download_id), metavar="ID", help="One download link ID")
+    rename_target.add_argument("--package", action=_SingleTarget, type=_value_type(download_id), metavar="ID", help="One package ID")
 
     p_directory = command("directory", "Change download destination for packages using a path on the JDownloader machine; JD may move existing files.", allow_abbrev=False)
     p_directory.add_argument("path", type=_value_type(directory_value), metavar="PATH", help="Absolute POSIX or Windows path; passed unchanged to JDownloader")
-    p_directory.add_argument("--package", action="append", type=_download_id, required=True, metavar="ID", help="Package ID; repeat for multiple packages")
+    p_directory.add_argument("--package", action="append", type=_value_type(download_id), required=True, metavar="ID", help="Package ID; repeat for multiple packages")
 
     p_move_completed = command(
         "move-completed",
@@ -189,13 +175,9 @@ def _build_parser_with_commands():
     p_extensions.add_argument("--json", action="store_true", dest="as_json", help="Print the result as JSON")
 
     p_rep = command("replace", 'Add a replacement URL with autostart, then remove the original link.')
-    p_rep.add_argument("uuid", type=_download_id, metavar="ID", help="Original download link ID shown by jd ls")
+    p_rep.add_argument("uuid", type=_value_type(download_id), metavar="ID", help="Original download link ID shown by jd ls")
     p_rep.add_argument("url", metavar="URL", help="Replacement URL")
     return parser, commands
-
-
-def _build_parser():
-    return _build_parser_with_commands()[0]
 
 
 def _normalize_argv(argv):

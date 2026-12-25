@@ -1,11 +1,10 @@
 import io
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from rich.console import Console
 
-from jdsh import cli, rendering
+from jdsh import arguments, cli, rendering
 from jdsh.client import DOWNLOAD_LINK_STATE_QUERY, LIST_LINK_STATE_QUERY
 
 
@@ -34,7 +33,7 @@ class CompactDiagnosticListTests(unittest.TestCase):
         console = Console(file=output, force_terminal=False, width=240)
 
         with patch.object(rendering, "Console", return_value=console):
-            cli._execute(cli.cmd_list, device, SimpleNamespace(detail=False))
+            cli._execute(cli.cmd_list, device, arguments.parse_args(["ls"]))
 
         device.downloads.query_links.assert_called_once_with(
             [LIST_LINK_STATE_QUERY.copy()]
@@ -97,7 +96,7 @@ class CompactDiagnosticListTests(unittest.TestCase):
         console = Console(file=output, force_terminal=False, width=200)
 
         with patch.object(rendering, "Console", return_value=console):
-            cli._execute(cli.cmd_list, device, SimpleNamespace(detail=True))
+            cli._execute(cli.cmd_list, device, arguments.parse_args(["ls", "-d"]))
 
         device.downloads.query_links.assert_called_once_with(
             [DOWNLOAD_LINK_STATE_QUERY.copy()]

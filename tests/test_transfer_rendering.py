@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from rich.console import Console
 
-from jdsh import cli, config, rendering, tui
+from jdsh import arguments, cli, config, rendering, tui
 from jdsh.diagnostics import diagnose_link
 
 
@@ -121,7 +121,7 @@ class TransferRenderingTests(unittest.TestCase):
 
         device.downloads.query_links.side_effect = query
         output = io.StringIO()
-        cli.cmd_status(device, None, console=self.console(output))
+        cli.cmd_status(device, arguments.parse_args(["status"]), console=self.console(output))
         self.assertIs(device.downloads.query_links.call_args.args[0][0]['finished'], True)
         self.assertRegex(output.getvalue(), r'Active:\s+1')
         self.assertIn('256.00 B/s', output.getvalue())
