@@ -135,6 +135,15 @@ def _extension_enabled_fallback(device) -> Optional[bool]:
         return None
 
 
+def _event_scripter_enabled(device, scripts_entry, enabled_entry) -> Optional[bool]:
+    """Read the enabled flag from the config key, else from the extensions API."""
+    if enabled_entry is not None:
+        return bool(enabled_entry.get("value"))
+    if scripts_entry is None:
+        return None
+    return _extension_enabled_fallback(device)
+
+
 def _upsert_managed_script(scripts: List[Any], new_entry: Dict[str, Any]) -> List[Any]:
     """Return ``scripts`` with exactly one managed entry: ``new_entry``.
 
@@ -178,9 +187,7 @@ def get_move_completed_status(device) -> Dict[str, Any]:
     scripts_entry, enabled_entry = _query_event_scripter(device)
 
     event_scripter_installed = scripts_entry is not None
-    event_scripter_enabled = bool(enabled_entry.get("value")) if enabled_entry is not None else None
-    if enabled_entry is None and event_scripter_installed:
-        event_scripter_enabled = _extension_enabled_fallback(device)
+    event_scripter_enabled = _event_scripter_enabled(device, scripts_entry, enabled_entry)
 
     managed_entry = None
     if scripts_entry is not None:
@@ -353,6 +360,6 @@ def disable_move_completed(device) -> Dict[str, Any]:
         "removedScripts": removed,
         "generalSettingsUnchanged": True,
         "eventScripterInstalled": True,
-        "eventScripterEnabled": bool(enabled_entry.get("value")) if enabled_entry is not None else None,
+        "eventScripterEnabled": _event_scripter_enabled(device, scripts_entry, enabled_entry),
         "scriptName": MANAGED_SCRIPT_NAME,
     }
