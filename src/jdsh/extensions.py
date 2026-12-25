@@ -36,6 +36,18 @@ def get_extension_status(device, ext_id: str) -> Dict[str, Any]:
     return {"id": ext_id, "installed": _is_installed(device, ext_id)}
 
 
+def describe_extension(device, ext_id: str) -> Dict[str, Any]:
+    """Return the install status plus ``enabled`` (``None`` when unknown)."""
+    payload = get_extension_status(device, ext_id)
+    payload["enabled"] = None
+    if payload["installed"]:
+        try:
+            payload["enabled"] = get_extension_enabled(device, ext_id)
+        except Exception:
+            pass  # unknown: do not fail the install check
+    return payload
+
+
 def install_extension(device, ext_id: str, *, restart: bool = False) -> Dict[str, Any]:
     """Request installation of one extension, optionally restarting to apply it.
 

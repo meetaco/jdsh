@@ -340,6 +340,83 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
     return layout
 
 
+class _DashboardView:
+    """Screen state and key handling for one run of the dashboard."""
+
+    def __init__(self, client, console, live, clock):
+        self.client = client
+        self.console = console
+        self.live = live
+        self.clock = clock
+        self.navigation = Navigation()
+        self.details = Details(console)
+        self.search = Search()
+        self.last_size = None
+
+    def render(self, snapshot, override_status, *, refresh=False):
+        size = self.console.size
+        self.last_size = size
+        self.live.update(generate_layout(
+            snapshot.state, snapshot.running_links, snapshot.enabled_unfinished_links,
+            override_status=override_status, navigation=self.navigation,
+            height=size.height, width=size.width,
+            refresh_snapshot=snapshot, refresh_clock=self.clock,
+            details=self.details, search=self.search,
+        ), refresh=refresh)
+
+    def on_idle_refresh(self, snapshot, override_status):
+        if self.console.size != self.last_size:
+            self.render(snapshot, override_status)
+
+    def handle_view_key(self, key, snapshot):
+        if self.search.handle_key(key):
+            return True
+        if key == '/' and not self.details.is_open:
+            self.search.begin()
+            return True
+        if self.details.is_open and key == "q":
+            self.details.close()
+            return True
+        if self.details.is_open and self.details.scroll(key):
+            return True
+        if self.details.is_open and key == "\t":
+            return True  # Pane switching resumes after closing details.
+        if key == "d":
+            # Detail reads are explicit and do not run during poll errors.
+            target = self.details.link_id if self.details.is_open else self.navigation.selected_id
+            if snapshot.is_available and target is not None:
+                self.render(snapshot, "Loading details", refresh=True)
+                self.details.fetch(self.client.device, target)
+            return True
+        if self.details.is_open and key == "s" and snapshot.is_available:
+            self.details.controller_requested = True
+        return False
+
+    def handle_action_key(self, key, snapshot, controller):
+        if self.details.is_open or self.search.editing or not snapshot.is_available:
+            return False
+        selected = self.navigation.selected_row
+        target_id = self.navigation.selected_id
+        if selected is None or target_id is None:
+            return False
+        action = describe_action(key, selected)
+        if action is None:
+            return False
+        action_name, feedback = action
+        self.render(snapshot, feedback, refresh=True)
+        try:
+            execute_link_action(self.client.device, action_name, target_id)
+            controller.clear_operation_error()
+        except ServiceError as error:
+            controller.set_operation_error(f"ERROR: {error}")
+        return True
+
+    def handle_navigation(self, key):
+        # Detail mode never forwards keys to the hidden queue, including
+        # future navigation shortcuts. Unhandled keys retain normal sleep.
+        return not self.details.is_open and not self.search.editing and self.navigation.handle_key(key)
+
+
 def run(client, *, console=None, keyboard=None, clock=None, sleep=None):
     console = Console() if console is None else console
     clock = time.monotonic if clock is None else clock
@@ -348,76 +425,10 @@ def run(client, *, console=None, keyboard=None, clock=None, sleep=None):
 
     try:
         keyboard = KeyboardInput() if keyboard is None else keyboard
-        navigation = Navigation()
-        details = Details(console)
-        search = Search()
-        last_size = [None]
         with keyboard as kbd, Live(console=console, refresh_per_second=4, screen=True) as live:
-            def render(snapshot, override_status, *, refresh=False):
-                size = console.size
-                last_size[0] = size
-                live.update(generate_layout(
-                    snapshot.state, snapshot.running_links, snapshot.enabled_unfinished_links,
-                    override_status=override_status, navigation=navigation,
-                    height=size.height, width=size.width,
-                    refresh_snapshot=snapshot, refresh_clock=clock,
-                    details=details, search=search,
-                ), refresh=refresh)
-
-            def on_idle_refresh(snapshot, override_status):
-                if console.size != last_size[0]:
-                    render(snapshot, override_status)
-
-            def handle_view_key(key, snapshot):
-                if search.handle_key(key):
-                    return True
-                if key == '/' and not details.is_open:
-                    search.begin()
-                    return True
-                if details.is_open and key == "q":
-                    details.close()
-                    return True
-                if details.is_open and details.scroll(key):
-                    return True
-                if details.is_open and key == "\t":
-                    return True  # Pane switching resumes after closing details.
-                if key == "d":
-                    # Detail reads are explicit and do not run during poll errors.
-                    target = details.link_id if details.is_open else navigation.selected_id
-                    if snapshot.is_available and target is not None:
-                        render(snapshot, "Loading details", refresh=True)
-                        details.fetch(client.device, target)
-                    return True
-                if details.is_open and key == "s" and snapshot.is_available:
-                    details.controller_requested = True
-                return False
-
-            def handle_action_key(key, snapshot, controller):
-                if details.is_open or search.editing or not snapshot.is_available:
-                    return False
-                selected = navigation.selected_row
-                target_id = navigation.selected_id
-                if selected is None or target_id is None:
-                    return False
-                action = describe_action(key, selected)
-                if action is None:
-                    return False
-                action_name, feedback = action
-                render(snapshot, feedback, refresh=True)
-                try:
-                    execute_link_action(client.device, action_name, target_id)
-                    controller.clear_operation_error()
-                except ServiceError as error:
-                    controller.set_operation_error(f"ERROR: {error}")
-                return True
-
-            def handle_navigation(key):
-                # Detail mode never forwards keys to the hidden queue, including
-                # future navigation shortcuts. Unhandled keys retain normal sleep.
-                return not details.is_open and not search.editing and navigation.handle_key(key)
-
-            run_loop(client, get_key=kbd.get_key, render=render, clock=clock, sleep=sleep,
-                     handle_key=handle_navigation, on_idle=on_idle_refresh,
-                     handle_view_key=handle_view_key, handle_action_key=handle_action_key)
+            view = _DashboardView(client, console, live, clock)
+            run_loop(client, get_key=kbd.get_key, render=view.render, clock=clock, sleep=sleep,
+                     handle_key=view.handle_navigation, on_idle=view.on_idle_refresh,
+                     handle_view_key=view.handle_view_key, handle_action_key=view.handle_action_key)
     except KeyboardInterrupt:
         pass
