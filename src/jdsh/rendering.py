@@ -205,6 +205,11 @@ def _raw_detail_text(data, preferred_fields=LINK_DETAIL_FIELDS):
     return detail
 
 
+def _yes_no(value):
+    """Only real booleans are YES/NO; anything else was not reported."""
+    return "YES" if value is True else "NO" if value is False else "UNKNOWN"
+
+
 def _diagnosis_text(diagnosis):
     text = Text()
     text.append("state: ", style="bold")
@@ -360,10 +365,9 @@ def render_grabber(links, detail=False, *, filtered=False, console=None):
     for label in ("ID", "Package ID", "Enabled", "Availability", "Host", "Name"):
         table.add_column(label)
     for link in links:
-        enabled = link.get("enabled")
         row = [_safe_text(link.get("uuid", "UNKNOWN"), keep_newlines=False),
                _safe_text(link.get("packageUUID", "UNKNOWN"), keep_newlines=False),
-               "YES" if enabled is True else "NO" if enabled is False else "UNKNOWN",
+               _yes_no(link.get("enabled")),
                _safe_text(link.get("availability") or "NOT REPORTED", keep_newlines=False),
                _safe_text(link.get("host") or "UNKNOWN", keep_newlines=False),
                _safe_text(link.get("name") or "", keep_newlines=False)]
@@ -436,8 +440,6 @@ def render_accounts(accounts, *, console=None):
     table.add_column("Valid Until", no_wrap=True)
     table.add_column("Error")
     for account in accounts:
-        enabled = account.get("enabled")
-        valid = account.get("valid")
         traffic_left = account.get("trafficLeft")
         if traffic_left == -1:
             traffic_str = "Unlimited"
@@ -452,8 +454,8 @@ def render_accounts(accounts, *, console=None):
         table.add_row(
             _safe_text("UNKNOWN" if account_uuid is None else account_uuid, keep_newlines=False),
             _safe_text(account.get("hostname") or "UNKNOWN", keep_newlines=False),
-            "YES" if enabled is True else "NO" if enabled is False else "UNKNOWN",
-            "YES" if valid is True else "NO" if valid is False else "UNKNOWN",
+            _yes_no(account.get("enabled")),
+            _yes_no(account.get("valid")),
             traffic_str,
             valid_until_str,
             _safe_text(error_text, keep_newlines=False),
