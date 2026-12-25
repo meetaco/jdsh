@@ -163,7 +163,7 @@ class DashboardController:
 
     @property
     def can_toggle(self):
-        return self.snapshot.state != "ERROR" and self.snapshot.last_success_at is not None
+        return self.snapshot.state not in ("ERROR", "CONNECTING...")
 
     @property
     def can_navigate(self):

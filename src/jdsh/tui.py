@@ -288,7 +288,7 @@ def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, 
 def _key_help(width):
     if width < 100:
         return "j/k Tab /Find d Info Spc/p Mark | e On/Off r Resume f Force c Chk | s Run ^C"
-    return "j/k Tab PgUp/Dn | / Search d Info Space/p Mark | e On/Off r Resume f Force c Check | s Start/Stop ^C"
+    return "j/k Tab PgUp/Dn Home/End|/ Find d Info Spc/p Mark|e On/Off r Resume f Force c Check|s Run ^C"
 
 
 def _build_footer(navigation, width, search, marks):
