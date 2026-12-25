@@ -484,6 +484,8 @@ class MoveCompletedTests(unittest.TestCase):
             incomplete,
             completed,
             *,
+            initial_comment="user note",
+            api_fails=False,
             include_archives=False,
             folder,
             links,
@@ -501,8 +503,13 @@ class MoveCompletedTests(unittest.TestCase):
                 f"const failMoveFor = new Set({json.dumps(list(fail_move_for))});\n"
                 f"const folderChildren = {json.dumps(folder_children or {})};\n"
                 f"const linkSpecs = {json.dumps(links)};\n"
+                "const logs = [];\n"
+                f"let comment = {json.dumps(initial_comment)};\n"
+                "global.log = (message) => logs.push(message);\n"
                 "global.package = {\n"
                 "  isFinished: () => true,\n"
+                "  getComment: () => comment,\n"
+                "  setComment: (value) => { comment = value; },\n"
                 "  getDownloadLinks: () => linkSpecs.map((spec) => ({\n"
                 "    isFinished: () => spec.finished !== false,\n"
                 "    getArchive: () => spec.archive ? {} : null,\n"
@@ -524,9 +531,9 @@ class MoveCompletedTests(unittest.TestCase):
                 "  getChildren: () => folderChildren[p] || [],\n"
                 "  delete: () => { deleted.push(p); existing.delete(p); return true; },\n"
                 "});\n"
-                "global.callAPI = (...args) => { calls.push(args); return true; };\n"
+                f"global.callAPI = (...args) => {{ if ({json.dumps(api_fails)}) throw new Error('down'); calls.push(args); return true; }};\n"
                 + js
-                + "\nconsole.log(JSON.stringify({moved, deleted, calls}));\n"
+                + "\nconsole.log(JSON.stringify({moved, deleted, calls, logs, comment}));\n"
             )
             res = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True)
             return json.loads(res.stdout)
@@ -598,8 +605,40 @@ class MoveCompletedTests(unittest.TestCase):
             existing=["/dl/incomplete/file1.bin", "/dl/incomplete/file2.bin"],
             fail_move_for=["/dl/incomplete/file2.bin"],
         )
-        self.assertEqual(out_fail["moved"], [["/dl/incomplete/file1.bin", "/dl/complete"]])
+        self.assertEqual(out_fail["moved"], [
+            ["/dl/incomplete/file1.bin", "/dl/complete"],
+            ["/dl/complete/file1.bin", "/dl/incomplete"],
+        ])
         self.assertEqual(out_fail["calls"], [])
+        self.assertIn("no files were moved", out_fail["logs"][0])
+        self.assertTrue(out_fail["comment"].startswith("user note\n[jdsh] move-completed: "))
+
+        out_stranded = run_js(
+            "/dl/incomplete", "/dl/complete",
+            folder="/dl/incomplete",
+            links=[{"path": "/dl/incomplete/file1.bin"}, {"path": "/dl/incomplete/file2.bin"}],
+            existing=["/dl/incomplete/file1.bin", "/dl/incomplete/file2.bin"],
+            fail_move_for=["/dl/incomplete/file2.bin", "/dl/complete/file1.bin"],
+        )
+        self.assertIn("files left in the destination: /dl/complete/file1.bin", out_stranded["comment"])
+        self.assertEqual(out["comment"], "user note")
+
+        kept = "first\n\n[jdsh] mine\n"
+        out_blank = run_js(
+            "/dl/incomplete", "/dl/complete", initial_comment=kept,
+            folder="/dl/incomplete/P", links=[{"path": "/dl/incomplete/P/a"}],
+            existing=["/dl/incomplete/P/a"],
+        )
+        self.assertEqual(out_blank["comment"], kept)
+
+        out_api = run_js(
+            "/dl/incomplete", "/dl/complete", api_fails=True,
+            folder="/dl/incomplete/P", links=[{"path": "/dl/incomplete/P/a"}],
+            existing=["/dl/incomplete/P/a"],
+        )
+        self.assertIn("could not update the package folder", out_api["comment"])
+        self.assertEqual(out["logs"], [])
+        self.assertIn("destination already exists", out_conflict["comment"])
 
         # 5. Path traversal segment in srcRaw is rejected safely.
         out_traversal = run_js(

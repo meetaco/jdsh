@@ -73,6 +73,11 @@ and poll schedule do not guarantee real elapsed time across system suspend.
 Status requests remain synchronous: age redraws continue during a slow request,
 but keyboard handling and new status results wait for that request to finish.
 
+With more than 200 finished entries in the queue, the dashboard polls only the
+unfinished links. It re-reads the whole list when links are added or removed,
+and every 10 seconds, so a finished link that is reset elsewhere can take that
+long to reappear.
+
 ### TUI name search
 
 From the queue, press `/` to edit a name search. Type a substring and press Enter
@@ -262,7 +267,8 @@ Windows input is covered by simulated tests, not a live Windows terminal run.
 `jd check <id>` refreshes availability and reports the result. It does not
 start a download unless `--force` is supplied; then it asks JDownloader to
 resume and force the link only if the refreshed link is unfinished, idle, and
-online.
+online. The output (`force` with `--json`) says whether that was requested, or why
+it was not applied.
 `jd check --all` only queues availability checks and cannot be combined with
 `--force`.
 
@@ -457,6 +463,11 @@ to a completed directory once the package finishes:
   removes the source subdirectory only if it is now empty, and calls
   `downloadsV2/setDownloadDirectory` only when all files moved so JDownloader
   updates package destination metadata consistently.
+- If a file cannot be moved, files already moved are put back. The reason (also
+  for a destination conflict) is written to the JDownloader log and the package
+  comment, which `jd show ID` displays. Files are moved by rename, so
+  `--incomplete` and `--completed` must be on the same filesystem. Re-run the
+  `move-completed` command after upgrading JDSH to update an installed script.
 - Packages containing archive links are skipped by default to avoid racing with
   JDownloader's Archive Extractor; pass `--include-archives` to move them as
   well.

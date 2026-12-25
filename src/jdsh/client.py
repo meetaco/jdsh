@@ -1,3 +1,5 @@
+import logging
+import time
 from types import MappingProxyType
 
 from myjdapi import Myjdapi
@@ -117,6 +119,14 @@ TUI_LINK_STATE_QUERY = {
 }
 
 
+# Finished entries can pile up (move-completed keeps them), and the API cannot
+# filter them out. Above this count the TUI polls only the unfinished link IDs,
+# re-reading the whole list when links are added or removed, and periodically to
+# notice changes that keep the structure (such as resetting a finished link).
+LARGE_FINISHED_COUNT = 200
+FULL_POLL_SECONDS = 10.0
+
+
 def get_download_urls(device, link_ids, package_ids=()):
     """Return the raw getDownloadUrls response for every URL display type."""
     # SelectionInfoUtils.getURLs stops at the first matching type for each link,
@@ -144,6 +154,10 @@ def start_online_status_check(device, link_ids, package_ids=()):
 
 
 class JDClient:
+    clock = staticmethod(time.monotonic)
+    # (unfinished link IDs, structure counter, expiry) while polling narrowly.
+    _narrow = None
+
     def __init__(self, settings=None, api=None):
         self.settings = config.Settings() if settings is None else settings
         self.api = Myjdapi() if api is None else api
@@ -164,6 +178,7 @@ class JDClient:
             ):
                 raise ConnectionError("direct connection was not established")
             self.device = self.api.get_device()
+            self._narrow = None
             return self.device
         except Exception as e:
             raise JDConnectionError(f"Failed to connect to {self.settings.host}:{self.settings.port}: {e}") from e
@@ -172,13 +187,51 @@ class JDClient:
         try:
             state = self.device.downloadcontroller.get_current_state()
 
-            links = self.device.downloads.query_links([TUI_LINK_STATE_QUERY.copy()])
+            links = self._query_tui_links()
 
             running_links, enabled_unfinished_links = partition_links(links)
 
             return state, running_links, enabled_unfinished_links
         except Exception as e:
             raise StatsError(f"Failed to fetch download status: {e}") from e
+
+    def _structure_counter(self, known):
+        """Return the download list's change counter, or None if unavailable.
+
+        This only serves an optimisation, so a failure falls back to full reads.
+        """
+        try:
+            result = self.device.action("/downloadsV2/getStructureChangeCounter", [known])
+        except Exception:
+            logging.getLogger(__name__).debug("Structure counter unavailable", exc_info=True)
+            return None
+        if not isinstance(result, int) or isinstance(result, bool):
+            return None
+        return known if result == -1 else result
+
+    def _query_tui_links(self):
+        counter = None
+        if self._narrow is not None:
+            link_ids, known, expires = self._narrow
+            counter = self._structure_counter(known)
+            if counter == known and self.clock() < expires:
+                if not link_ids:
+                    return []  # An empty ID filter would mean "all links".
+                return self.device.downloads.query_links(
+                    [dict(TUI_LINK_STATE_QUERY, linkUUIDs=link_ids)]
+                )
+        first = self._narrow is None
+        self._narrow = None
+        links = self.device.downloads.query_links([TUI_LINK_STATE_QUERY.copy()])
+        unfinished = [link.get("uuid") for link in links if not link.get("finished")]
+        if len(links) - len(unfinished) > LARGE_FINISHED_COUNT and None not in unfinished:
+            # A counter read before the query cannot miss a later change. On the
+            # first narrow poll there is none, so -1 forces one more full read.
+            if first:
+                counter = -1
+            if counter is not None:
+                self._narrow = (unfinished, counter, self.clock() + FULL_POLL_SECONDS)
+        return links
 
     def toggle_state(self, current_state):
         action = "stop" if is_controller_active(current_state) else "start"

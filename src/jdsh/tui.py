@@ -3,6 +3,7 @@ import sys
 import os
 import codecs
 from collections import deque
+from typing import Any
 
 from rich.live import Live
 from rich.table import Table
@@ -24,7 +25,10 @@ from .tui_navigation import KeyDecoder, Navigation, WINDOWS_KEYS
 from .tui_search import Search
 from .tui_runtime import run_loop
 
-msvcrt = None
+msvcrt: Any = None
+select: Any
+tty: Any
+termios: Any
 
 try:
     # Linux & MacOS
