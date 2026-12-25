@@ -56,6 +56,11 @@ class LayoutTests(unittest.TestCase):
         self.assertIn("2.zip", text)
         self.assertIn("Disabled: Skipped", text)
 
+    def test_blank_status_has_no_trailing_colon(self):
+        text = screen([link(2, enabled=False, status=" \n")], show_disabled=True)
+        self.assertIn("Disabled", text)
+        self.assertNotIn("Disabled:", text)
+
 
 class KeyTests(unittest.TestCase):
     def run_keys(self, keys):
@@ -76,6 +81,15 @@ class KeyTests(unittest.TestCase):
 
     def test_marked_disabled_link_is_enabled_while_listed(self):
         self.run_keys(["a", " ", "j", " ", "e"]).assert_called_once_with(True, [1, 2], [])
+
+    def test_hiding_a_marked_disabled_link_does_not_flip_e(self):
+        self.run_keys(["a", " ", "j", " ", "a", "e"]).assert_called_once_with(True, [1, 2], [])
+
+    def test_hidden_disabled_links_of_a_marked_package_do_not_flip_e(self):
+        self.run_keys(["p", "e"]).assert_called_once_with(False, [], [10])
+
+    def test_a_is_text_while_editing_a_search(self):
+        self.run_keys(["/", "a", "escape", "j", "e"]).assert_called_once_with(False, [1], [])
 
 
 if __name__ == "__main__":

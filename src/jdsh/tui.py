@@ -282,7 +282,8 @@ def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, 
             status = "null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())
             disabled = link.get("enabled") is False
             if disabled:
-                status = "Disabled" if link.get("status") is None else f"Disabled: {status}"
+                reason = "" if link.get("status") is None else status.strip()
+                status = f"Disabled: {reason}" if reason else "Disabled"
             selected = navigation.pane == 1 and index == navigation.indices[1]
             table.add_row(
                 _row_id(link, compact),
@@ -447,9 +448,15 @@ class _DashboardView:
         if self.details.is_open or self.search.editing or not snapshot.is_available:
             return False
         if self.marks:
-            rows = snapshot.running_links + _listed_unfinished(
+            rows = snapshot.running_links + snapshot.enabled_unfinished_links
+            # A link marked by itself counts even while hidden, so "a" never flips
+            # what "e" does. A marked package is judged by its listed links only.
+            listed = snapshot.running_links + _listed_unfinished(
                 snapshot.enabled_unfinished_links, self.show_disabled)
-            action = describe_marked_action(key, [row for row in rows if self.marks.covers(row)])
+            action = describe_marked_action(key, [
+                row for row in rows
+                if row.get("uuid") in self.marks.links or (row in listed and self.marks.covers(row))
+            ])
             link_ids, package_ids = self.marks.targets(rows)
         else:
             selected = self.navigation.selected_row

@@ -181,7 +181,8 @@ the marked links and packages, or on the selected link when nothing is marked; t
 status polling has failed. `s` controls the global controller regardless of the
 selected row. A marked package is addressed by its ID, so actions also reach its
 finished and disabled links. Marked rows start with `*`. With marks, `e` enables
-if a listed marked link is disabled or none is listed, and disables otherwise.
+if a marked link is disabled (hidden or not), a listed link of a marked
+package is disabled, or none of these is found, and disables otherwise.
 The footer counts marks that neither pane lists. After an action, `e` and `s`
 wait for the next status poll, so they never act on the old state.
 
