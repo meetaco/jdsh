@@ -184,14 +184,24 @@ class JDClient:
             raise JDConnectionError(f"Failed to connect to {self.settings.host}:{self.settings.port}: {e}") from e
 
     def fetch_stats(self):
+        """Return the state, running links, and the other unfinished links.
+
+        The last list includes disabled links, marked ``enabled: False``, so
+        the dashboard can list them on request.
+        """
         try:
             state = self.device.downloadcontroller.get_current_state()
 
             links = self._query_tui_links()
 
-            running_links, enabled_unfinished_links = partition_links(links)
+            running_links, _ = partition_links(links)
+            queued_links = [
+                link if link.get("enabled") else {**link, "enabled": False}
+                for link in links
+                if not link.get("finished") and not link.get("running")
+            ]
 
-            return state, running_links, enabled_unfinished_links
+            return state, running_links, queued_links
         except Exception as e:
             raise StatsError(f"Failed to fetch download status: {e}") from e
 

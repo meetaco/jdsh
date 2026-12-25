@@ -8,7 +8,7 @@ Designed for Linux servers/headless environments where you need full control wit
 
 Packed with various **Commands** & **Interactive Mode (TUI)**.
 
-This tool will use your JDownloader local API, which you will need to enable manually. It uses [myjadpi](https://github.com/mmarquezs/My.Jdownloader-API-Python-Library/) package under the hood to work (kudos to the author of this package).
+This tool will use your JDownloader local API, which you will need to enable manually. It uses [myjdapi](https://github.com/mmarquezs/My.Jdownloader-API-Python-Library/) package under the hood to work (kudos to the author of this package).
 
 ## Installation
 ```bash
@@ -62,16 +62,16 @@ refresh. Before any successful poll it says `No successful refresh yet`.
 A single failure is shown as `Retrying (1 failure)`.
 The counter counts consecutive failed status polls and resets on recovery;
 start/stop operation failures do not affect it. JDSH retries status requests
-through the existing connection at the configured refresh interval. This does
-not establish a new connection or perform a download action. Failed polls keep
+at the configured refresh interval, reusing its connection once one has been
+established. A retry never performs a download action. Failed polls keep
 both panes empty and disable navigation/start/stop until status polling recovers;
 the saved selection is retained for recovery.
 
 The default clock is `time.monotonic()`, unaffected by wall-clock changes.
 Suspend time may be excluded on some systems (including Linux), so the age
 and poll schedule do not guarantee real elapsed time across system suspend.
-Status requests remain synchronous: age redraws continue during a slow request,
-but keyboard handling and new status results wait for that request to finish.
+Status requests run in the background, so a slow request does not delay keys.
+Actions, including `s`, and loading link details still wait for their reply.
 
 With more than 200 finished entries in the queue, the dashboard polls only the
 unfinished links. It re-reads the whole list when links are added or removed,
@@ -144,6 +144,7 @@ range, and the selected ID are shown so selection remains identifiable.
 | --- | --- |
 | Up / Down, `k` / `j` | Move one row in the active pane |
 | Tab | Switch between Running and Enabled Unfinished |
+| `a` | Show / hide disabled links in the lower pane |
 | Page Up / Page Down | Move by the active pane's visible row count |
 | Home / End | Select the first / last row |
 | Space | Mark / unmark the selected link |
@@ -170,16 +171,18 @@ Terminals below 18 rows show guidance without changing viewport offsets.
 Standalone Esc clears marks (or cancels search input); incomplete escape sequences
 expire after 150 ms.
 
-The dashboard still shows running links and
-enabled unfinished links; finished/disabled links remain outside these views,
-so a link disabled with `e` leaves the queue pane (use `jd enable <id>` to
-restore it, or keep it marked and press `e` again). Navigation itself performs no API requests or mutations and does
+The dashboard shows running links and
+enabled unfinished links, so a link disabled with `e` leaves the queue pane.
+Press `a` to add disabled unfinished links to the lower pane (titled Unfinished
+Links, with `Disabled` in the Status column), then select one and press `e` to
+enable it again. Finished links remain outside these views. Navigation itself performs no API requests or mutations and does
 not alter the refresh schedule. `e`, `r`, `f` and `c` act without confirmation on
 the marked links and packages, or on the selected link when nothing is marked; they are ignored while details or search input are open or
 status polling has failed. `s` controls the global controller regardless of the
 selected row. A marked package is addressed by its ID, so actions also reach its
 finished and disabled links. Marked rows start with `*`. With marks, `e` enables
-if a listed marked link is disabled or none is listed, and disables otherwise.
+if a marked link is disabled (hidden or not), a listed link of a marked
+package is disabled, or none of these is found, and disables otherwise.
 The footer counts marks that neither pane lists. After an action, `e` and `s`
 wait for the next status poll, so they never act on the old state.
 

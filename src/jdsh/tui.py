@@ -176,7 +176,7 @@ def _pane_title(base, shown_count, total_count, search):
     return f"{base} ({shown_count}/{total_count} matches)"
 
 
-def _build_header(state, full_running, full_unfinished, override_status,
+def _build_header(state, full_running, enabled_unfinished, override_status,
                   refresh_status, refresh_snapshot, refresh_clock):
     summary = summarize_transfers(full_running)
     grid = Table.grid(expand=True)
@@ -203,7 +203,7 @@ def _build_header(state, full_running, full_unfinished, override_status,
             "Running: ",
             (str(len(full_running)), "bold white"),
             "  |  Enabled unfinished: ",
-            (str(len(full_unfinished)), "dim white"),
+            (str(len(enabled_unfinished)), "dim white"),
         ),
         f"[dim]Running done: [/dim] {utils.human_size(summary.loaded)}",
         f"[dim]Running left: [/dim] [yellow]{utils.human_size(summary.remaining)}[/]",
@@ -265,7 +265,8 @@ def _build_running_panel(running_links, full_running, navigation, compact, searc
     return Panel(table, title=title, border_style="cyan" if navigation.pane == 0 else "white", box=box.ROUNDED)
 
 
-def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search, marks):
+def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search, marks,
+                         show_disabled):
     table = Table(expand=True, box=box.SIMPLE, show_edge=False, pad_edge=False)
     table.add_column("ID", width=10 if compact else None, no_wrap=True)
     table.add_column("Name", ratio=1, no_wrap=True)
@@ -273,34 +274,42 @@ def _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, 
     table.add_column("Total Size", width=14 if compact else 24, justify="right", style="dim", no_wrap=True)
 
     if not enabled_unfinished_links:
-        table.add_row("", "[dim italic]No enabled unfinished links[/]", "-", "-")
+        empty = "No unfinished links" if show_disabled else "No enabled unfinished links"
+        table.add_row("", f"[dim italic]{empty}[/]", "-", "-")
     else:
         for index, link in enumerate(navigation.visible(1), navigation.offsets[1]):
             status = link.get("status")
+            status = "null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())
+            disabled = link.get("enabled") is False
+            if disabled:
+                reason = "" if link.get("status") is None else status.strip()
+                status = f"Disabled: {reason}" if reason else "Disabled"
+            selected = navigation.pane == 1 and index == navigation.indices[1]
             table.add_row(
                 _row_id(link, compact),
                 _name_cell(link, marks),
-                Text("null" if status is None else " ".join(utils.sanitize_terminal_text(status).splitlines())),
+                Text(status),
                 utils.human_size(link.get("bytesTotal")),
-                style="bold reverse" if navigation.pane == 1 and index == navigation.indices[1] else None,
+                style="bold reverse" if selected else "dim" if disabled else None,
             )
 
-    title = _pane_title("Enabled Unfinished Links", len(enabled_unfinished_links), len(full_unfinished), search)
+    base = "Unfinished Links" if show_disabled else "Enabled Unfinished Links"
+    title = _pane_title(base, len(enabled_unfinished_links), len(full_unfinished), search)
     return Panel(table, title=title, border_style="cyan" if navigation.pane == 1 else "dim white", box=box.ROUNDED)
 
 
 def _key_help(width):
     if width < 100:
-        return "j/k Tab /Find d Info Spc/p Mark | e On/Off r Resume f Force c Chk | s Run ^C"
-    return "j/k Tab PgUp/Dn Home/End|/ Find d Info Spc/p Mark|e On/Off r Resume f Force c Check|s Run ^C"
+        return "j/k Tab /Find d Info a All Spc/p Mark|e On/Off r Resume f Force c Chk|s Run ^C"
+    return "j/k Tab PgUp/Dn Home/End|/ Find d Info a All Spc/p Mark|e On/Off r Resume f Force c Check|s Run ^C"
 
 
-def _build_footer(navigation, width, search, marks):
+def _build_footer(navigation, width, search, marks, show_disabled):
     pane = navigation.pane
     count = len(navigation.rows[pane])
     first = navigation.offsets[pane] + 1 if count else 0
     last = min(count, navigation.offsets[pane] + navigation.capacity[pane])
-    label = "Running" if pane == 0 else "Enabled unfinished"
+    label = "Running" if pane == 0 else "Unfinished" if show_disabled else "Enabled unfinished"
     query_label = "" if search is None or search.query is None else " | /" + search.query
     mark_label = f" | Marked: {marks.label(navigation.rows[0] + navigation.rows[1])} (Esc clears)" if marks else ""
     footer_text = Text(
@@ -311,12 +320,19 @@ def _build_footer(navigation, width, search, marks):
     return Align.center(search.prompt(width) if search is not None and search.editing else footer_text)
 
 
+def _listed_unfinished(links, show_disabled):
+    return links if show_disabled else [link for link in links if link.get("enabled") is not False]
+
+
 def generate_layout(state, running_links, enabled_unfinished_links, override_status=None,
                     *, navigation=None, height=25, width=100, refresh_status=None,
                     refresh_snapshot=None, refresh_clock=None, details=None, search=None,
-                    marks=None):
+                    marks=None, show_disabled=False):
     if height < MIN_TERMINAL_ROWS:
         return Panel(Text("Terminal too short: use at least 18 rows. Ctrl+C quits."), border_style="red")
+    enabled_unfinished = _listed_unfinished(enabled_unfinished_links, False)
+    if not show_disabled:
+        enabled_unfinished_links = enabled_unfinished
     full_running, full_unfinished = running_links, enabled_unfinished_links
     if search is not None:
         running_links = search.filter(running_links)
@@ -330,7 +346,7 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
     navigation.resize([max(1, value - PANEL_CHROME_ROWS) for value in pane_heights])
 
     header = _build_header(
-        state, full_running, full_unfinished, override_status,
+        state, full_running, enabled_unfinished, override_status,
         refresh_status, refresh_snapshot, refresh_clock,
     )
 
@@ -345,8 +361,9 @@ def generate_layout(state, running_links, enabled_unfinished_links, override_sta
     # Compact mode keeps the name/progress usable at 80 columns.
     compact = width < 100
     panel_running = _build_running_panel(running_links, full_running, navigation, compact, search, marks)
-    panel_enabled = _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search, marks)
-    footer = _build_footer(navigation, width, search, marks)
+    panel_enabled = _build_enabled_panel(enabled_unfinished_links, full_unfinished, navigation, compact, search, marks,
+                                         show_disabled)
+    footer = _build_footer(navigation, width, search, marks, show_disabled)
 
     layout = Layout()
     layout.split(
@@ -370,6 +387,7 @@ class _DashboardView:
         self.details = Details(console)
         self.search = Search()
         self.marks = Marks()
+        self.show_disabled = False
         self.last_size = None
 
     def render(self, snapshot, override_status, *, refresh=False):
@@ -381,6 +399,7 @@ class _DashboardView:
             height=size.height, width=size.width,
             refresh_snapshot=snapshot, refresh_clock=self.clock,
             details=self.details, search=self.search, marks=self.marks,
+            show_disabled=self.show_disabled,
         ), refresh=refresh)
 
     def on_idle_refresh(self, snapshot, override_status):
@@ -407,6 +426,9 @@ class _DashboardView:
                 self.render(snapshot, "Loading details", refresh=True)
                 self.details.fetch(self.client.device, target)
             return True
+        if key == "a" and not self.details.is_open:
+            self.show_disabled = not self.show_disabled
+            return True
         if self.details.is_open and key == "s" and snapshot.is_available:
             self.details.controller_requested = True
         return not self.details.is_open and self._handle_mark_key(key, snapshot)
@@ -427,7 +449,14 @@ class _DashboardView:
             return False
         if self.marks:
             rows = snapshot.running_links + snapshot.enabled_unfinished_links
-            action = describe_marked_action(key, [row for row in rows if self.marks.covers(row)])
+            # A link marked by itself counts even while hidden, so "a" never flips
+            # what "e" does. A marked package is judged by its listed links only.
+            listed = snapshot.running_links + _listed_unfinished(
+                snapshot.enabled_unfinished_links, self.show_disabled)
+            action = describe_marked_action(key, [
+                row for row in rows
+                if row.get("uuid") in self.marks.links or (row in listed and self.marks.covers(row))
+            ])
             link_ids, package_ids = self.marks.targets(rows)
         else:
             selected = self.navigation.selected_row
