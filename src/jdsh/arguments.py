@@ -4,6 +4,7 @@ import argparse
 from typing import Sequence
 
 from .accounts import account_id
+from .connection_limits import count_value, per_host_value
 from .extensions import extension_id
 from .grabber_view import AVAILABILITIES
 from .speed_limit import speed_value
@@ -129,13 +130,40 @@ def _validate_captcha(args, error):
             error(str(invalid))
 
 
+def _validate_extraction(args, error):
+    targets = args.ids or args.package
+    if args.action == "list" and targets:
+        error("list takes no IDs")
+    if args.action == "start" and not targets:
+        error("start requires link IDs or --package ID")
+    if args.action == "cancel" and (len(args.ids) != 1 or args.package):
+        error("cancel takes exactly one CONTROLLER_ID")
+    if args.as_json and args.action != "list":
+        error("--json is only valid with list")
+
+
+def _validate_connections(args, error):
+    changes = (args.max_downloads, args.per_host, args.chunks)
+    if args.as_json and any(value is not None for value in changes):
+        error("--json cannot be combined with changes")
+
+
 def _define_monitoring_commands(command):
     p_limit = command("limit", "Show or set the global download speed limit on the JDownloader machine.")
     p_limit.add_argument("speed", nargs="?", type=_value_type(speed_value), metavar="SPEED", help="Per second, such as 500k or 2M (1024-based); 'off' removes the limit")
     p_limit.add_argument("--json", action="store_true", dest="as_json", help="Print the limit as JSON")
 
-    p_extraction = command("extraction", "List archives being extracted or waiting for extraction.")
+    p_extraction = command("extraction", "List archives being extracted or waiting, or start and cancel extraction.", allow_abbrev=False, validate=_validate_extraction)
+    p_extraction.add_argument("action", nargs="?", default="list", choices=("list", "start", "cancel"), help="list (default), start [ID...] [--package ID], or cancel CONTROLLER_ID")
+    p_extraction.add_argument("ids", nargs="*", type=_value_type(download_id), metavar="ID", help="Link IDs for start, or one controller ID for cancel")
+    p_extraction.add_argument("--package", action="append", type=_value_type(download_id), metavar="ID", help="With start: package ID; repeat for multiple packages")
     p_extraction.add_argument("--json", action="store_true", dest="as_json", help="Print the extraction queue as JSON")
+
+    p_connections = command("connections", "Show or set how many downloads and connections JDownloader opens at once.", allow_abbrev=False, validate=_validate_connections)
+    p_connections.add_argument("--max", type=_value_type(count_value), dest="max_downloads", metavar="N", help="Simultaneous downloads (1-20)")
+    p_connections.add_argument("--per-host", type=_value_type(per_host_value), metavar="N|off", help="Simultaneous downloads per host (1-20), or 'off' for no limit")
+    p_connections.add_argument("--chunks", type=_value_type(count_value), metavar="N", help="Connections per file (1-20)")
+    p_connections.add_argument("--json", action="store_true", dest="as_json", help="Print the settings as JSON")
 
     p_captcha = command("captcha", "List, save, answer or skip pending captchas. JDownloader only lists a captcha while one of its solvers is waiting on it, such as with My.JDownloader connected.", validate=_validate_captcha)
     p_captcha.add_argument("action", nargs="?", default="list", choices=("list", "save", "solve", "skip"), help="list (default), save ID PATH, solve ID ANSWER, or skip ID")
@@ -185,6 +213,21 @@ def _validate_selection(args, error):
         error("requires download link IDs or --package ID")
 
 
+def _validate_move(args, error):
+    if args.package:
+        if args.uuids or args.to is not None:
+            error("--package moves whole packages; it cannot be combined with link IDs or --to")
+    elif not args.uuids or args.to is None:
+        error("requires link IDs with --to PACKAGE_ID, or --package ID")
+    if args.after is not None and args.after in (args.package or args.uuids):
+        error("--after cannot be one of the items being moved")
+
+
+def _validate_stopmark(args, error):
+    if args.id is not None and args.clear:
+        error("give either LINK_ID or --clear, not both")
+
+
 def _validate_reset(args, error):
     _validate_selection(args, error)
     if not args.yes:
@@ -210,8 +253,27 @@ def _define_selection_commands(command):
         "resume": "Ask JDownloader to resume selected links or packages. Does not explicitly start the controller.",
         "force": "Ask JDownloader to force selected links or packages to download; this may start downloads.",
     }
+    def grabber_option(target):
+        target.add_argument("--grabber", action="store_true", help="Act on pending LinkGrabber entries instead of the download queue")
+
     for name, description in descriptions.items():
-        selection_options(command(name, description, validate=_validate_selection))
+        target = command(name, description, validate=_validate_selection)
+        selection_options(target)
+        if name in ("enable", "disable"):
+            grabber_option(target)
+    selection_options(command("unskip", "Clear the skipped state of selected links or packages. Does not start the controller.", validate=_validate_selection))
+
+    p_move = command("move", "Reorder the queue: move links into a package (--to), or move whole packages (--package). Without --after they go to the top.", allow_abbrev=False, validate=_validate_move)
+    p_move.add_argument("uuids", nargs="*", type=_value_type(download_id), metavar="ID", help="Link IDs to move into the --to package")
+    p_move.add_argument("--to", type=_value_type(download_id), metavar="PACKAGE_ID", help="Destination package for the links")
+    p_move.add_argument("--package", action="append", type=_value_type(download_id), metavar="ID", help="Package ID to reorder; repeat for multiple packages")
+    p_move.add_argument("--after", type=_value_type(download_id), metavar="ID", help="Place after this link (with --to) or package (with --package)")
+    grabber_option(p_move)
+
+    p_stopmark = command("stopmark", "Show, set or clear the link after which JDownloader stops downloading.", allow_abbrev=False, validate=_validate_stopmark)
+    p_stopmark.add_argument("id", nargs="?", type=_value_type(download_id), metavar="LINK_ID", help="Set the stop mark on this download link")
+    p_stopmark.add_argument("--clear", action="store_true", help="Remove the stop mark")
+    p_stopmark.add_argument("--json", action="store_true", dest="as_json", help="Print the stop mark as JSON")
     p_rm = command("remove", "Remove selected links or packages from the download queue; downloaded files are kept.", aliases=["rm"], validate=_validate_selection)
     selection_options(p_rm)
 
@@ -222,28 +284,34 @@ def _define_selection_commands(command):
     p_priority = command("priority", "Set priority for selected links or packages; lowercase levels are accepted.", allow_abbrev=False, validate=_validate_selection)
     p_priority.add_argument("level", type=_value_type(priority_value), metavar="LEVEL", help="HIGHEST, HIGHER, HIGH, DEFAULT, LOW, LOWER, or LOWEST")
     selection_options(p_priority)
+    grabber_option(p_priority)
 
     p_rename = command("rename", "Rename one link or package; link renaming can also rename an existing downloaded file.", allow_abbrev=False, validate=_validate_rename)
     p_rename.add_argument("name", type=_value_type(nonblank_text), metavar="NAME", help="New name (quote names containing spaces)")
     rename_target = p_rename.add_mutually_exclusive_group(required=True)
     rename_target.add_argument("--link", action=_SingleTarget, type=_value_type(download_id), metavar="ID", help="One download link ID")
     rename_target.add_argument("--package", action=_SingleTarget, type=_value_type(download_id), metavar="ID", help="One package ID")
+    grabber_option(p_rename)
 
     p_directory = command("directory", "Change download destination for packages using a path on the JDownloader machine; JD may move existing files.", allow_abbrev=False)
     p_directory.add_argument("path", type=_value_type(directory_value), metavar="PATH", help="Absolute POSIX or Windows path; passed unchanged to JDownloader")
     p_directory.add_argument("--package", action="append", type=_value_type(download_id), required=True, metavar="ID", help="Package ID; repeat for multiple packages")
+    grabber_option(p_directory)
 
 
 def _validate_move_completed(args, error):
     has_inc = args.incomplete is not None
     has_comp = args.completed is not None
-    has_modifiers = args.keep_default or args.keep_cleanup or args.include_archives
+    has_modifiers = (args.keep_default or args.keep_cleanup or args.include_archives
+                     or args.after_extraction)
     if args.disable and (has_inc or has_comp or has_modifiers):
-        error("--disable cannot be combined with --incomplete, --completed, --keep-default, --keep-cleanup, or --include-archives")
+        error("--disable cannot be combined with --incomplete, --completed, --keep-default, --keep-cleanup, --include-archives, or --after-extraction")
     if has_inc != has_comp:
         error("--incomplete and --completed must be specified together")
     if has_modifiers and not (has_inc and has_comp):
-        error("--keep-default, --keep-cleanup, and --include-archives require --incomplete and --completed")
+        error("--keep-default, --keep-cleanup, --include-archives, and --after-extraction require --incomplete and --completed")
+    if args.include_archives and args.after_extraction:
+        error("--include-archives and --after-extraction cannot be combined")
     if has_inc and has_comp:
         try:
             validate_directory_pair(args.incomplete, args.completed)
@@ -271,6 +339,7 @@ def _define_setup_commands(command):
     p_move_completed.add_argument("--keep-default", action="store_true", help="Do not update JDownloader DefaultDownloadFolder to --incomplete")
     p_move_completed.add_argument("--keep-cleanup", action="store_true", help="Do not set JDownloader CleanupAfterDownloadAction to NEVER")
     p_move_completed.add_argument("--include-archives", action="store_true", help="Also move finished packages containing archives (may conflict with auto-extraction)")
+    p_move_completed.add_argument("--after-extraction", action="store_true", help="Also move archive packages: extracted files after each extraction, downloads once all are extracted")
     p_move_completed.add_argument("--json", action="store_true", dest="as_json", help="Print configuration status or result as JSON")
 
     p_extensions = command(
@@ -367,7 +436,8 @@ def _normalize_argv(argv):
     argv = list(argv)
     name = argv[0] if argv else None
     if name in (*SELECTION_OPTION_COMMANDS, "confirm"):
-        flags = {"reset": ("--yes",), "confirm": ("--all",)}.get(name, ())
+        flags = {"reset": ("--yes",), "confirm": ("--all",), "enable": ("--grabber",),
+                 "disable": ("--grabber",), "priority": ("--grabber",)}.get(name, ())
         hoisted = _hoist_options(
             argv[1:], value_options=("--package",), accepts_value=_is_package_id_token,
             is_flag=lambda arg: arg in flags or arg.startswith("--package="),

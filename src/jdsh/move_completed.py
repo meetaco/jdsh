@@ -8,8 +8,10 @@ from . import extensions
 from .errors import ServiceError
 from .move_completed_script import (
     CONFIG_COMMENT_PREFIX,
+    EXTRACTION_SCRIPT_MARKER,
     MANAGED_SCRIPT_MARKER,
     build_event_script,
+    build_extraction_script,
     validate_directory_pair as validate_directory_pair,
 )
 
@@ -25,6 +27,8 @@ EVENT_SCRIPTER_SCRIPTS_KEY = "Scripts"
 
 MANAGED_SCRIPT_NAME = "jdsh: move completed packages"
 EVENT_TRIGGER_PACKAGE_FINISHED = "ON_PACKAGE_FINISHED"
+EXTRACTION_SCRIPT_NAME = "jdsh: move extracted files"
+EVENT_TRIGGER_ARCHIVE_EXTRACTED = "ON_ARCHIVE_EXTRACTED"
 EVENT_SCRIPTER_EXTENSION_ID = "eventscripter"
 
 
@@ -33,6 +37,10 @@ def _is_managed_script(entry: Any) -> bool:
         return False
     script = entry.get("script")
     return isinstance(script, str) and MANAGED_SCRIPT_MARKER in script
+
+
+def _is_extraction_script(entry: Any) -> bool:
+    return _is_managed_script(entry) and EXTRACTION_SCRIPT_MARKER in entry["script"]
 
 
 def parse_managed_script_config(script_text: Any) -> Optional[Dict[str, Any]]:
@@ -50,6 +58,7 @@ def parse_managed_script_config(script_text: Any) -> Optional[Dict[str, Any]]:
                     "incomplete": parsed.get("incomplete"),
                     "completed": parsed.get("completed"),
                     "includeArchives": bool(parsed.get("includeArchives", False)),
+                    "afterExtraction": bool(parsed.get("afterExtraction", False)),
                 }
             return None
     return None
@@ -145,24 +154,23 @@ def _event_scripter_enabled(device, scripts_entry, enabled_entry) -> Optional[bo
     return _extension_enabled_fallback(device)
 
 
-def _upsert_managed_script(scripts: List[Any], new_entry: Dict[str, Any]) -> List[Any]:
-    """Return ``scripts`` with exactly one managed entry: ``new_entry``.
+def _upsert_managed_scripts(scripts: List[Any], new_entries: List[Dict[str, Any]]) -> List[Any]:
+    """Return ``scripts`` with exactly ``new_entries`` as the managed entries.
 
-    It takes the position and ID of the first existing managed entry, or is
-    appended. User scripts are kept as they are.
+    Each takes the position and ID of the first existing entry of its kind, or
+    is appended. Other managed entries are dropped; user scripts are kept.
     """
+    pending = {_is_extraction_script(entry): entry for entry in new_entries}
     updated: List[Any] = []
-    replaced = False
     for item in scripts:
         if not _is_managed_script(item):
             updated.append(item)
-        elif not replaced:
+            continue
+        entry = pending.pop(_is_extraction_script(item), None)
+        if entry is not None:
             preserved_id = item.get("id")
-            updated.append(new_entry if preserved_id is None else dict(new_entry, id=preserved_id))
-            replaced = True
-    if not replaced:
-        updated.append(new_entry)
-    return updated
+            updated.append(entry if preserved_id is None else dict(entry, id=preserved_id))
+    return updated + list(pending.values())
 
 
 def _apply_config_updates(device, updates: List[Tuple[Dict[str, Any], Any, Any, str]]) -> None:
@@ -208,12 +216,10 @@ def get_move_completed_status(device) -> Dict[str, Any]:
     event_scripter_installed = scripts_entry is not None
     event_scripter_enabled = _event_scripter_enabled(device, scripts_entry, enabled_entry)
 
-    managed_entry = None
-    if scripts_entry is not None:
-        for item in _extract_scripts(scripts_entry):
-            if _is_managed_script(item):
-                managed_entry = item
-                break
+    scripts = _extract_scripts(scripts_entry) if scripts_entry is not None else []
+    managed_entry = next((item for item in scripts
+                          if _is_managed_script(item) and not _is_extraction_script(item)), None)
+    extraction_entry = next((item for item in scripts if _is_extraction_script(item)), None)
 
     parsed = parse_managed_script_config(managed_entry.get("script")) if managed_entry else None
     script_enabled = bool(managed_entry.get("enabled", False)) if managed_entry else False
@@ -222,8 +228,14 @@ def get_move_completed_status(device) -> Dict[str, Any]:
         if managed_entry is not None
         else False
     )
+    after_extraction = bool(parsed and parsed["afterExtraction"])
+    extraction_active = not after_extraction or bool(
+        extraction_entry is not None and extraction_entry.get("enabled")
+        and extraction_entry.get("eventTrigger") == EVENT_TRIGGER_ARCHIVE_EXTRACTED
+    )
     configured = (
         managed_entry is not None
+        and extraction_active
         and script_enabled
         and trigger_matches
         and event_scripter_enabled is not False
@@ -237,6 +249,8 @@ def get_move_completed_status(device) -> Dict[str, Any]:
             inactive_reason = "managed script is disabled"
         elif not trigger_matches:
             inactive_reason = f"unexpected eventTrigger ({managed_entry.get('eventTrigger')!r})"
+        elif not extraction_active:
+            inactive_reason = "after-extraction script is missing or disabled"
 
     return {
         "configured": configured,
@@ -244,6 +258,7 @@ def get_move_completed_status(device) -> Dict[str, Any]:
         "incompleteDirectory": parsed["incomplete"] if parsed else None,
         "completedDirectory": parsed["completed"] if parsed else None,
         "includeArchives": parsed["includeArchives"] if parsed else False,
+        "afterExtraction": after_extraction,
         "defaultDownloadFolder": default_folder_entry.get("value") if default_folder_entry else None,
         "cleanupAfterDownload": cleanup_entry.get("value") if cleanup_entry else None,
         "eventScripterInstalled": event_scripter_installed,
@@ -255,7 +270,7 @@ def get_move_completed_status(device) -> Dict[str, Any]:
 def _build_config_updates(
     scripts_entry, existing_scripts, enabled_entry, default_folder_entry, cleanup_entry,
     incomplete: str, completed: str, *, set_default_folder: bool, preserve_history: bool,
-    include_archives: bool,
+    include_archives: bool, after_extraction: bool,
 ) -> List[Tuple[Dict[str, Any], Any, Any, str]]:
     """Return the (entry, previous, new, description) writes, riskiest first."""
     new_script_entry: Dict[str, Any] = {
@@ -263,10 +278,21 @@ def _build_config_updates(
         "enabled": True,
         "eventTrigger": EVENT_TRIGGER_PACKAGE_FINISHED,
         "eventTriggerSettings": {"isSynchronous": False},
-        "script": build_event_script(incomplete, completed, include_archives=include_archives),
+        "script": build_event_script(incomplete, completed, include_archives=include_archives,
+                                     after_extraction=after_extraction),
     }
+    new_entries = [new_script_entry]
+    if after_extraction:
+        new_entries.append({
+            "name": EXTRACTION_SCRIPT_NAME,
+            "enabled": True,
+            "eventTrigger": EVENT_TRIGGER_ARCHIVE_EXTRACTED,
+            # Synchronous, so it runs before JDownloader cleans up the archive's links.
+            "eventTriggerSettings": {"isSynchronous": True},
+            "script": build_extraction_script(incomplete, completed),
+        })
     updates: List[Tuple[Dict[str, Any], Any, Any, str]] = [
-        (scripts_entry, existing_scripts, _upsert_managed_script(existing_scripts, new_script_entry),
+        (scripts_entry, existing_scripts, _upsert_managed_scripts(existing_scripts, new_entries),
          "EventScripter.Scripts"),
     ]
     if enabled_entry is not None and not bool(enabled_entry.get("value")):
@@ -308,9 +334,12 @@ def configure_move_completed(
     set_default_folder: bool = True,
     preserve_history: bool = True,
     include_archives: bool = False,
+    after_extraction: bool = False,
 ) -> Dict[str, Any]:
     """Configure incomplete/completed directories via GeneralSettings and Event Scripter."""
     incomplete, completed = validate_directory_pair(incomplete, completed)
+    if include_archives and after_extraction:
+        raise ValueError("include_archives and after_extraction cannot be combined")
 
     scripts_entry, enabled_entry = _query_event_scripter(device)
     if scripts_entry is None:
@@ -330,7 +359,7 @@ def configure_move_completed(
     _apply_config_updates(device, _build_config_updates(
         scripts_entry, existing_scripts, enabled_entry, default_folder_entry, cleanup_entry,
         incomplete, completed, set_default_folder=set_default_folder,
-        preserve_history=preserve_history, include_archives=include_archives,
+        preserve_history=preserve_history, include_archives=include_archives, after_extraction=after_extraction,
     ))
 
     if enabled_entry is None:
@@ -345,6 +374,7 @@ def configure_move_completed(
         "incompleteDirectory": incomplete,
         "completedDirectory": completed,
         "includeArchives": bool(include_archives),
+        "afterExtraction": bool(after_extraction),
         "defaultDownloadFolder": incomplete if set_default_folder else (
             default_folder_entry.get("value") if default_folder_entry else None
         ),

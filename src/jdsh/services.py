@@ -159,6 +159,10 @@ def remove_downloads(device, link_ids, package_ids=()):
     return apply_download_action(device, "remove", link_ids, package_ids)
 
 
+def _namespace(grabber):
+    return "linkgrabberv2" if grabber else "downloadsV2"
+
+
 def _submit_download_setting(device, operation, endpoint, params, selection):
     result = device.action(endpoint, params)
     require_accepted(result, operation)
@@ -173,28 +177,28 @@ def reset_downloads(device, link_ids=(), package_ids=(), *, confirmed=False):
                                     [list(selection.link_ids), list(selection.package_ids)], selection)
 
 
-def set_download_priority(device, level, link_ids=(), package_ids=()):
+def set_download_priority(device, level, link_ids=(), package_ids=(), *, grabber=False):
     selection = select_downloads(link_ids, package_ids)
     level = priority_value(level)
-    return _submit_download_setting(device, "priority", "/downloadsV2/setPriority",
+    return _submit_download_setting(device, "priority", f"/{_namespace(grabber)}/setPriority",
                                     [level, list(selection.link_ids), list(selection.package_ids)], selection)
 
 
-def rename_download(device, name, link_ids=(), package_ids=()):
+def rename_download(device, name, link_ids=(), package_ids=(), *, grabber=False):
     selection = select_downloads(link_ids, package_ids)
     if len(selection.link_ids) + len(selection.package_ids) != 1:
         raise ValueError("rename requires exactly one link ID or one package ID")
     package = bool(selection.package_ids)
     name = rename_value(name, package=package)
-    endpoint = "/downloadsV2/renamePackage" if package else "/downloadsV2/renameLink"
+    endpoint = f"/{_namespace(grabber)}/{'renamePackage' if package else 'renameLink'}"
     target = selection.package_ids[0] if package else selection.link_ids[0]
     return _submit_download_setting(device, "rename", endpoint, [target, name], selection)
 
 
-def set_download_directory(device, path, package_ids):
+def set_download_directory(device, path, package_ids, *, grabber=False):
     selection = select_downloads((), package_ids)
     path = directory_value(path)
-    return _submit_download_setting(device, "directory", "/downloadsV2/setDownloadDirectory",
+    return _submit_download_setting(device, "directory", f"/{_namespace(grabber)}/setDownloadDirectory",
                                     [path, list(selection.package_ids)], selection)
 
 
@@ -233,6 +237,21 @@ def extraction_queue(device) -> List[Dict[str, Any]]:
     if not isinstance(jobs, list) or not all(isinstance(job, dict) for job in jobs):
         raise ServiceError("JDownloader returned an invalid extraction queue")
     return jobs
+
+
+def start_extraction(device, link_ids=(), package_ids=()) -> int:
+    """Return how many extraction jobs JDownloader queued."""
+    selection = select_downloads(link_ids, package_ids)
+    result = device.action("/extraction/startExtractionNow",
+                           [list(selection.link_ids), list(selection.package_ids)])
+    if not isinstance(result, dict):
+        raise ServiceError("JDownloader returned an invalid extraction result")
+    return sum(1 for queued in result.values() if queued)
+
+
+def cancel_extraction(device, controller_id) -> None:
+    result = device.action("/extraction/cancelExtraction", [download_id(controller_id)])
+    require_accepted(result, "cancel extraction")
 
 
 def core_revision(device) -> Any:

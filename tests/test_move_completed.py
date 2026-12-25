@@ -279,6 +279,7 @@ class MoveCompletedTests(unittest.TestCase):
             "incomplete": "/new/inc",
             "completed": "/new/comp",
             "includeArchives": True,
+            "afterExtraction": False,
         })
 
     def test_keep_default_and_keep_cleanup_do_not_modify_general_settings(self):

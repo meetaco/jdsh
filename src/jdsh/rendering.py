@@ -98,17 +98,20 @@ def print_help(*, console=None):
     add_cmd("add", "[<url>...] [--clipboard] [-f <path>]", "Add links to LinkGrabber (file: one URL per line)")
     add_cmd("confirm", "[<id>...] [--package <id>] | --all", "Move selected Grabber links/packages, or --all pending packages")
     add_cmd("remove (rm)", "[<id>...] [--package <id>]", "Remove selected links/packages from the queue")
+    add_cmd("move", "[<id>...] --to <pkg> | --package <id> [--after <id>] [--grabber]", "Reorder links or packages (default: to the top)")
 
     add_section("Controls")
-    add_cmd("enable / disable", "[<id>...] [--package <id>]", "Enable/disable selected download links or packages")
+    add_cmd("enable / disable", "[<id>...] [--package <id>] [--grabber]", "Enable/disable selected links or packages")
+    add_cmd("unskip", "[<id>...] [--package <id>]", "Clear the skipped state")
+    add_cmd("stopmark", "[<id> | --clear] [--json]", "Show, set or clear the stop mark")
     add_cmd("resume", "[<id>...] [--package <id>]", "Request resume for selected links or packages")
     add_cmd("force", "[<id>...] [--package <id>]", "Request forced download for selected links or packages")
     add_cmd("reset", "[<id>...] [--package <id>] --yes", "Reset selected downloads (can delete files and discard progress)")
-    add_cmd("priority", "<level> [<id>...] [--package <id>]", "Set selected link/package priorities")
-    add_cmd("rename", "<name> --link <id> | --package <id>", "Rename one link or package")
-    add_cmd("directory", "<path> --package <id>", "Change package download destination")
+    add_cmd("priority", "<level> [<id>...] [--package <id>] [--grabber]", "Set selected link/package priorities")
+    add_cmd("rename", "<name> --link <id> | --package <id> [--grabber]", "Rename one link or package")
+    add_cmd("directory", "<path> --package <id> [--grabber]", "Change package download destination")
     add_cmd("extensions", "status|install|enable|disable <id> [--restart --yes] [--json]", "Check, install, enable or disable a JDownloader extension")
-    add_cmd("move-completed", "[--incomplete <dir> --completed <dir> | --disable] [--json]", "Configure automatic moving of finished packages")
+    add_cmd("move-completed", "[--incomplete <dir> --completed <dir> [--after-extraction] | --disable] [--json]", "Configure automatic moving of finished packages")
     add_cmd("start", "", "Start/Resume downloads")
     add_cmd("stop", "", "Stop downloads")
     add_cmd("pause", "[on|off]", "Pause or unpause downloads (default: on)")
@@ -118,7 +121,8 @@ def print_help(*, console=None):
 
     add_section("Monitoring")
     add_cmd("limit", "[<speed>|off] [--json]", "Show or set the download speed limit")
-    add_cmd("extraction", "[--json]", "List archives being extracted or queued")
+    add_cmd("extraction", "[start <id>... [--package <id>] | cancel <id>] [--json]", "List, start or cancel extraction")
+    add_cmd("connections", "[--max <n>] [--per-host <n>|off] [--chunks <n>] [--json]", "Show or set simultaneous downloads and chunks")
     add_cmd("captcha", "[list|save|solve|skip] [<id>] [<value>]", "Handle pending captchas; see jd captcha --help")
 
     add_section("Utils")
@@ -567,6 +571,7 @@ def render_move_completed(payload, *, console=None):
         rows.append(("Completed Dir", payload["completedDirectory"]))
     if payload.get("configured") or payload.get("inactiveReason"):
         rows.append(("Include Archives", "yes" if payload.get("includeArchives") else "no"))
+        rows.append(("After Extraction", "yes" if payload.get("afterExtraction") else "no"))
     if "defaultDownloadFolder" in payload:
         rows.append(("Default Folder", payload.get("defaultDownloadFolder") or "-"))
     if "cleanupAfterDownload" in payload:
@@ -624,6 +629,28 @@ def render_extraction(jobs, *, console=None):
     _render_records(jobs, (("Controller ID", "controllerId"), ("Status", "controllerStatus"),
                            ("Type", "type"), ("Archive", "archiveName")),
                     "No archives are being extracted or queued.", console=console)
+
+
+def render_stop_mark(payload, *, console=None):
+    link = payload.get("link")
+    if payload["state"] != "set":
+        text = "No stop mark." if payload["state"] == "none" else "A stop mark is set (not on a listed link)."
+        render_message(text, console=console)
+        return
+    rows = [("Stop mark", "set")]
+    if link is not None:
+        rows += [("ID", link.get("uuid")), ("Name", link.get("name") or "null")]
+    _render_key_value_table(rows, console=console)
+
+
+def render_connections(payload, *, console=None):
+    per_host = payload.get("maxPerHost") if payload.get("perHostEnabled") else "off"
+    _render_key_value_table(
+        (("Simultaneous downloads", payload.get("maxDownloads")),
+         ("Per host", per_host),
+         ("Connections per file", payload.get("chunksPerFile"))),
+        console=console,
+    )
 
 
 def render_captchas(jobs, *, console=None):
