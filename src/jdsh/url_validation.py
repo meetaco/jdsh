@@ -5,6 +5,7 @@ import socket
 from urllib.parse import urlsplit
 
 from .errors import ServiceError
+from .url_redaction import redact_url_credentials
 
 _ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
 
@@ -34,16 +35,21 @@ def validate_submission_url(url: str) -> str:
     """Validate a URL before submitting it to JDownloader LinkGrabber."""
     if not isinstance(url, str) or not url:
         raise ServiceError("URL must be a non-empty string")
+    shown = redact_url_credentials(url)
     if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
-        raise ServiceError(f"Invalid URL (contains whitespace or control characters): {url!r}")
+        raise ServiceError(f"Invalid URL (contains whitespace or control characters): {shown!r}")
     if "," in url:
         raise ServiceError(
-            f"Invalid URL (contains unencoded comma delimiter; use %2C instead): {url!r}"
+            f"Invalid URL (contains unencoded comma delimiter; use %2C instead): {shown!r}"
         )
     try:
         parsed = urlsplit(url)
-    except ValueError as e:
-        raise ServiceError(f"Invalid URL {url!r}: {e}") from e
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        # Raised outside the handler: the parser message can quote credentials,
+        # and must not survive in __cause__ or __context__.
+        raise ServiceError(f"Invalid URL {shown!r}")
     scheme = parsed.scheme.lower()
     if scheme not in _ALLOWED_URL_SCHEMES:
         raise ServiceError(
@@ -51,15 +57,15 @@ def validate_submission_url(url: str) -> str:
         )
     hostname = parsed.hostname
     if not hostname:
-        raise ServiceError(f"Invalid URL (missing hostname): {url!r}")
+        raise ServiceError(f"Invalid URL (missing hostname): {shown!r}")
     normalized_host = hostname.lower()
     if normalized_host.endswith("."):
         normalized_host = normalized_host[:-1]
     if not normalized_host or not normalized_host.strip("."):
-        raise ServiceError(f"Invalid URL (empty hostname): {url!r}")
+        raise ServiceError(f"Invalid URL (empty hostname): {shown!r}")
     if normalized_host == "localhost" or normalized_host.endswith(".localhost"):
-        raise ServiceError(f"Refusing loopback URL target: {url!r}")
+        raise ServiceError(f"Refusing loopback URL target: {shown!r}")
     address = _parse_ip_literal(normalized_host)
     if address is not None and _is_blocked_ip(address):
-        raise ServiceError(f"Refusing loopback, link-local, or unspecified URL target: {url!r}")
+        raise ServiceError(f"Refusing loopback, link-local, or unspecified URL target: {shown!r}")
     return url

@@ -126,6 +126,7 @@ class QueueServiceTests(unittest.TestCase):
         services.stop_downloads(device)
         self.assertEqual(services.core_revision(device), 12345)
         self.assertEqual(device.mock_calls, [
+            call.downloadcontroller.pause_downloads(False),
             call.downloadcontroller.start_downloads(),
             call.downloadcontroller.stop_downloads(),
             call.action("/jd/getCoreRevision", []),
@@ -179,7 +180,8 @@ class QueueCommandFailureTests(unittest.TestCase):
 
     def test_simple_command_needs_only_selected_controller_method(self):
         from types import SimpleNamespace
-        device = SimpleNamespace(downloadcontroller=SimpleNamespace(start_downloads=MagicMock()))
+        device = SimpleNamespace(downloadcontroller=SimpleNamespace(
+            pause_downloads=MagicMock(), start_downloads=MagicMock()))
         output = io.StringIO()
         cli.cmd_simple(device, SimpleNamespace(command="start"),
                        console=Console(file=output, force_terminal=False))

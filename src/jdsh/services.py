@@ -200,6 +200,12 @@ def set_download_directory(device, path, package_ids):
 
 
 def start_downloads(device) -> None:
+    """Start or resume. JD ignores a start while paused, so unpause first.
+
+    Each request is a no-op in the states the other one handles, so no state
+    query is needed (and none can go stale).
+    """
+    pause_downloads(device, paused=False)
     require_accepted(device.downloadcontroller.start_downloads(), "start")
 
 

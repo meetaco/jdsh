@@ -184,9 +184,10 @@ class JDClient:
         action = "stop" if is_controller_active(current_state) else "start"
         try:
             if action == "stop":
-                result = self.device.downloadcontroller.stop_downloads()
+                require_accepted(self.device.downloadcontroller.stop_downloads(), action)
             else:
-                result = self.device.downloadcontroller.start_downloads()
-            require_accepted(result, action)
+                # JD ignores a start while paused; unpausing is a no-op otherwise.
+                require_accepted(self.device.downloadcontroller.pause_downloads(False), "unpause")
+                require_accepted(self.device.downloadcontroller.start_downloads(), action)
         except Exception as e:
             raise ServiceError(f"Failed to {action} downloads: {e}") from e

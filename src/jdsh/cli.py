@@ -103,7 +103,7 @@ def cmd_add(device, args, *, console=None):
     if args.clipboard:
         rendering.render_message(f"Submitted {len(links)} URL(s) from input/clipboard:", console=console)
         for link in links:
-            rendering.render_message(f"  - {link}", console=console)
+            rendering.render_message(f"  - {url_redaction.redact_url_credentials(link)}", console=console)
     rendering.render_message("Submitted links to Grabber. Inspect 'jd grabber', then use 'jd confirm ID', 'jd confirm --package ID', or 'jd confirm --all'. Use 'jd start' to start or resume downloads.", console=console)
 
     if job_id is not None:
