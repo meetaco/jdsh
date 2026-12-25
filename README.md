@@ -162,7 +162,8 @@ empty panes have no selected ID. A temporary poll error does not discard the
 remembered selection. Each pane remembers its selected ID and scroll position
 when switching.
 Terminals below 18 rows show guidance without changing viewport offsets.
-Standalone Esc is ignored; incomplete escape sequences expire after 150 ms.
+Standalone Esc clears marks (or cancels search input); incomplete escape sequences
+expire after 150 ms.
 
 The dashboard still shows running links and
 enabled unfinished links; finished/disabled links remain outside these views,
@@ -174,6 +175,8 @@ status polling has failed. `s` controls the global controller regardless of the
 selected row. A marked package is addressed by its ID, so actions also reach its
 finished and disabled links. Marked rows start with `*`. With marks, `e` enables
 if a listed marked link is disabled or none is listed, and disables otherwise.
+The footer counts marks that neither pane lists. After an action, `e` and `s`
+wait for the next status poll, so they never act on the old state.
 
 Status polling runs in the background on its own connection, so a slow
 JDownloader does not delay keys. Actions themselves still wait for their reply.

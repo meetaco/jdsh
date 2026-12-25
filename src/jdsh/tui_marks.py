@@ -29,14 +29,23 @@ class Marks:
         return row.get("uuid") in self.links or row.get("packageUUID") in self.packages
 
     def targets(self, rows):
-        """Return (link IDs, package IDs), dropping links a marked package holds."""
+        """Return (link IDs, package IDs), dropping listed links a marked package holds.
+
+        An unlisted link's package is unknown, so it may be sent twice over;
+        JDownloader merges overlapping selections.
+        """
         covered = {row.get("uuid") for row in rows if row.get("packageUUID") in self.packages}
         return sorted(self.links - covered), sorted(self.packages)
 
-    def label(self):
+    def label(self, rows):
+        """Summarise the marks, saying how many are not among the listed rows."""
         parts = []
         if self.links:
-            parts.append(f"{len(self.links)} link(s)")
+            hidden = len(self.links - {row.get("uuid") for row in rows})
+            note = f" ({hidden} not listed)" if hidden else ""
+            parts.append(f"{len(self.links)} link(s){note}")
         if self.packages:
-            parts.append(f"{len(self.packages)} package(s)")
+            hidden = len(self.packages - {row.get("packageUUID") for row in rows})
+            note = f" ({hidden} not listed)" if hidden else ""
+            parts.append(f"{len(self.packages)} package(s){note}")
         return ", ".join(parts)

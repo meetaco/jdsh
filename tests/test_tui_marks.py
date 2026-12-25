@@ -12,6 +12,8 @@ from jdsh.client import JDClient
 from jdsh.config import Settings
 from jdsh.errors import JDConnectionError
 from jdsh.tui_marks import Marks
+from jdsh.tui_navigation import KeyDecoder
+from jdsh.tui_search import Search
 
 from test_tui_actions import _FakeKeyboard
 
@@ -79,6 +81,86 @@ class MarkLoopTests(unittest.TestCase):
         self.assertIn("Marked: 1 package(s)", output.getvalue())
 
 
+class StaleStateTests(unittest.TestCase):
+    """With a slow poll, keys that read the old state must wait for the new one."""
+
+    def run_slow(self, keys):
+        class SlowPoller:
+            def __init__(self):
+                self.results = [("STOPPED", [link(1, 10)], [], None)]
+
+            def request(self, *, fresh=False):
+                pass
+
+            def take(self):
+                return self.results.pop() if self.results else None
+
+        client = MagicMock()
+        client.settings = Settings()
+        now, pressed = [0.0], iter(keys)
+
+        def get_key():
+            try:
+                return next(pressed)
+            except StopIteration:
+                raise KeyboardInterrupt
+
+        views = []
+        console = Console(file=io.StringIO(), width=100, height=24)
+        view = tui._DashboardView(client, console, MagicMock(), lambda: now[0])
+
+        draw = view.render
+
+        def render(snapshot, override, *, refresh=False):
+            views.append(override)
+            draw(snapshot, override, refresh=refresh)
+
+        view.render = render
+        with self.assertRaises(KeyboardInterrupt):
+            tui_runtime.run_loop(
+                client, get_key=get_key, render=view.render, clock=lambda: now[0],
+                sleep=lambda s: now.__setitem__(0, now[0] + s), poller=SlowPoller(),
+                handle_action_key=view.handle_action_key)
+        return client, views
+
+    def test_second_toggle_is_not_sent_from_the_old_state(self):
+        client, views = self.run_slow(["s", "s"])
+        client.toggle_state.assert_called_once_with("STOPPED")
+        self.assertEqual(views[-1], "STARTING...")
+
+    def test_second_enable_toggle_is_not_sent_from_the_old_row(self):
+        client, views = self.run_slow(["e", "e"])
+        client.device.downloads.set_enabled.assert_called_once_with(False, [1], [])
+        self.assertEqual(views[-1], "Disabling...")
+
+
+class KeyPathTests(unittest.TestCase):
+    def test_lone_escape_byte_decodes_to_the_key_that_clears_marks(self):
+        now = [0.0]
+        decoder = KeyDecoder(clock=lambda: now[0])
+        self.assertEqual(decoder.feed("\x1b"), [])
+        now[0] = 1.0
+        self.assertEqual(decoder.expire(), ["escape"])
+
+    def test_search_input_keeps_space_p_and_escape(self):
+        view = tui._DashboardView(MagicMock(), MagicMock(), MagicMock(), lambda: 0.0)
+        view.search = Search()
+        view.search.begin()
+        snapshot = tui_runtime.Snapshot("RUNNING", [link(1, 10)], [])
+        for key in (" ", "p"):
+            view.handle_view_key(key, snapshot)
+        self.assertEqual(view.search.draft, " p")
+        view.handle_view_key("escape", snapshot)
+        self.assertFalse(view.search.editing)
+        self.assertFalse(view.marks)
+
+    def test_footer_counts_marks_that_are_not_listed(self):
+        marks = Marks()
+        marks.toggle_link(link(9, 90))
+        marks.toggle_package(link(1, 10))
+        self.assertEqual(marks.label([link(1, 10)]), "1 link(s) (1 not listed), 1 package(s)")
+
+
 class BackgroundPollerTests(unittest.TestCase):
     def wait(self, poller):
         poller._thread.join(5)
@@ -103,6 +185,20 @@ class BackgroundPollerTests(unittest.TestCase):
         self.assertEqual(self.wait(poller), ("NEW", [], [], None))
         self.assertIsNone(poller.take())
         factory.assert_called_once()
+
+    def test_unexpected_failure_of_a_discarded_poll_is_not_lost(self):
+        client = MagicMock()
+        client.fetch_stats.side_effect = RuntimeError("programming failure")
+        poller = tui_runtime.BackgroundPoller(Settings(), MagicMock(return_value=client))
+        poller.request()
+        poller.request(fresh=True)
+        with self.assertRaisesRegex(RuntimeError, "programming failure"):
+            self.wait(poller)
+
+    def test_toggle_waits_for_the_first_poll(self):
+        controller = tui_runtime.DashboardController(MagicMock(), lambda: 0.0)
+        self.assertFalse(controller.can_toggle)
+        self.assertEqual(controller.display_error, "LOADING...")
 
     def test_failed_connection_is_reported_and_retried(self):
         client = MagicMock()

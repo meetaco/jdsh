@@ -298,7 +298,7 @@ def _build_footer(navigation, width, search, marks):
     last = min(count, navigation.offsets[pane] + navigation.capacity[pane])
     label = "Running" if pane == 0 else "Enabled unfinished"
     query_label = "" if search is None or search.query is None else " | /" + search.query
-    mark_label = f" | Marked: {marks.label()} (Esc clears)" if marks else ""
+    mark_label = f" | Marked: {marks.label(navigation.rows[0] + navigation.rows[1])} (Esc clears)" if marks else ""
     footer_text = Text(
         f"{label}: {first}-{last}/{count} | Selected ID: {navigation.selected_id if navigation.selected_id is not None else '-'}{mark_label}{query_label}\n"
         + _key_help(width),
@@ -405,10 +405,7 @@ class _DashboardView:
             return True
         if self.details.is_open and key == "s" and snapshot.is_available:
             self.details.controller_requested = True
-        if not self.details.is_open and self._handle_mark_key(key, snapshot):
-            self.render(snapshot, None if snapshot.is_available else snapshot.error)
-            return True
-        return False
+        return not self.details.is_open and self._handle_mark_key(key, snapshot)
 
     def _handle_mark_key(self, key, snapshot):
         if key == "escape" and self.marks:
@@ -438,10 +435,14 @@ class _DashboardView:
         if action is None:
             return False
         action_name, feedback = action
+        # "e" picks its direction from the rows, which are stale after an action.
+        if key == "e" and controller.pending_feedback is not None:
+            return False
         self.render(snapshot, feedback, refresh=True)
         try:
             execute_action(self.client.device, action_name, link_ids, package_ids)
             controller.clear_operation_error()
+            controller.pending_feedback = feedback
         except ServiceError as error:
             controller.set_operation_error(f"ERROR: {error}")
         return True

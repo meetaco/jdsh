@@ -117,13 +117,13 @@ class BackgroundPoller:
         if self._thread is None or self._thread.is_alive():
             return None
         self._thread = None
+        result, error = self._outcome[0]
+        if error is not None:
+            raise error
         if self._stale:
             # It started before the latest action, so it may show the old state.
             self._start()
             return None
-        result, error = self._outcome[0]
-        if error is not None:
-            raise error
         return result
 
 
@@ -140,12 +140,15 @@ class DashboardController:
         self.snapshot = Snapshot("CONNECTING...", [], [])
         self.operation_error = None
         self.operation_error_expires = 0.0
+        # Feedback for an action whose effect no poll has shown yet.
+        self.pending_feedback = None
 
     def poll(self):
         self.apply(poll_stats(self.client))
 
     def apply(self, result):
         state, running, unfinished, error = result
+        self.pending_feedback = None
         previous = self.snapshot
         # Timestamp completion: a slow request must not make a fresh result old.
         last_success = self.clock() if error is None else previous.last_success_at
@@ -163,7 +166,7 @@ class DashboardController:
 
     @property
     def can_toggle(self):
-        return self.snapshot.state not in ("ERROR", "CONNECTING...")
+        return self.pending_feedback is None and self.snapshot.state not in ("ERROR", "CONNECTING...")
 
     @property
     def can_navigate(self):
@@ -182,6 +185,8 @@ class DashboardController:
             return self.snapshot.error
         if self.operation_error:
             return self.operation_error
+        if self.pending_feedback:
+            return self.pending_feedback
         return "LOADING..." if self.snapshot.state == "CONNECTING..." else None
 
     def set_operation_error(self, message):
@@ -236,8 +241,10 @@ def run_loop(client, *, get_key, render, clock, sleep, handle_key=None, on_idle=
                 render(controller.snapshot, controller.display_error)
                 continue
             if key == "s" and controller.can_toggle:
-                render(controller.snapshot, controller.toggle_feedback)
+                feedback = controller.toggle_feedback
+                render(controller.snapshot, feedback)
                 controller.toggle()
+                controller.pending_feedback = feedback
                 if controller.operation_error:
                     render(controller.snapshot, controller.operation_error)
                 acted = True
