@@ -315,8 +315,10 @@ def _main(argv, console=None):
         cmd_doctor(args, settings_path=settings_path, console=console)
         return
     if args is not None and args.command == "version":
+        # Only an unreachable JDownloader is tolerated; bad settings stay errors.
+        settings = config.load_settings(settings_path)
         try:
-            device = JDClient(config.load_settings(settings_path)).connect()
+            device = JDClient(settings).connect()
         except JDShError:
             logging.getLogger(__name__).debug("Version without a connection", exc_info=True)
             device = None

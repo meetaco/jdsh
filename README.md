@@ -291,7 +291,9 @@ up to 60 seconds for JDownloader to finish crawling it. Only when every link
 from that URL has stayed online for 2 seconds does JDSH move them to the queue,
 confirm that they are there, move them into the original link's package (so
 the package name and download directory are kept), copy the original link's
-priority, force-start just those links, and remove the original entry. A large crawl running in LinkGrabber at the same time can make
+priority, remove the original entry, and force-start just the new links. A
+file the original left on disk stays there, so JDownloader's "file already
+exists" setting applies to the replacement. A large crawl running in LinkGrabber at the same time can make
 this time out. If the URL is offline, cannot be
 confirmed online in time (some hosts never report availability), or any earlier
 step fails, the original is kept; inspect `jd grabber` and `jd ls` before
@@ -614,7 +616,7 @@ also supported when `jdsh.conf` is absent; the two files are not merged. Missing
 files use defaults, while unreadable or invalid files report an error. Existing
 files must contain a `[settings]` section; empty files and misspelled sections are
 errors. To use another file, pass `jd --config PATH ...` before the command or
-set `JDSH_CONFIG=PATH`; `--config` wins, and a missing file is then an error.
+set `JDSH_CONFIG=PATH` (an empty value is ignored); `--config` wins, and a missing file is then an error.
 An empty `[settings]` section uses defaults and still takes precedence
 over `jdsh.config`. Settings are loaded at startup rather than import time. `HOST` must be nonempty, `PORT`
 must be between 1 and 65535, and `REFRESH_RATE` and `TIMEOUT` must be finite and positive.
