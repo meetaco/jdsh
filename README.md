@@ -141,10 +141,13 @@ range, and the selected ID are shown so selection remains identifiable.
 | Tab | Switch between Running and Enabled Unfinished |
 | Page Up / Page Down | Move by the active pane's visible row count |
 | Home / End | Select the first / last row |
-| `e` | Enable or disable the selected link |
-| `r` | Request resume for the selected link |
-| `f` | Request a forced download of the selected link |
-| `c` | Re-check availability of the selected link |
+| Space | Mark / unmark the selected link |
+| `p` | Mark / unmark the selected link's whole package |
+| Esc | Clear all marks |
+| `e` | Enable or disable the marked items, else the selected link |
+| `r` | Request resume |
+| `f` | Request a forced download |
+| `c` | Re-check availability |
 | `s` | Start/stop the global controller, as before |
 | Ctrl+C | Quit and restore terminal settings |
 
@@ -159,16 +162,24 @@ empty panes have no selected ID. A temporary poll error does not discard the
 remembered selection. Each pane remembers its selected ID and scroll position
 when switching.
 Terminals below 18 rows show guidance without changing viewport offsets.
-Standalone Esc is ignored; incomplete escape sequences expire after 150 ms.
+Standalone Esc clears marks (or cancels search input); incomplete escape sequences
+expire after 150 ms.
 
-This is single-row navigation. The dashboard still shows running links and
+The dashboard still shows running links and
 enabled unfinished links; finished/disabled links remain outside these views,
 so a link disabled with `e` leaves the queue pane (use `jd enable <id>` to
-restore it). Navigation itself performs no API requests or mutations and does
-not alter the refresh schedule. `e`, `r`, `f` and `c` act on the selected link
-without confirmation; they are ignored while details or search input are open or
+restore it, or keep it marked and press `e` again). Navigation itself performs no API requests or mutations and does
+not alter the refresh schedule. `e`, `r`, `f` and `c` act without confirmation on
+the marked links and packages, or on the selected link when nothing is marked; they are ignored while details or search input are open or
 status polling has failed. `s` controls the global controller regardless of the
-selected row. Package selection and multiple selection are not available.
+selected row. A marked package is addressed by its ID, so actions also reach its
+finished and disabled links. Marked rows start with `*`. With marks, `e` enables
+if a listed marked link is disabled or none is listed, and disables otherwise.
+The footer counts marks that neither pane lists. After an action, `e` and `s`
+wait for the next status poll, so they never act on the old state.
+
+Status polling runs in the background on its own connection, so a slow
+JDownloader does not delay keys. Actions themselves still wait for their reply.
 Linux/macOS ANSI keys and Windows extended keys are decoded;
 Windows input is covered by simulated tests, not a live Windows terminal run.
 
