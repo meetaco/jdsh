@@ -1,3 +1,4 @@
+import logging
 import time
 from types import MappingProxyType
 
@@ -177,6 +178,7 @@ class JDClient:
             ):
                 raise ConnectionError("direct connection was not established")
             self.device = self.api.get_device()
+            self._narrow = None
             return self.device
         except Exception as e:
             raise JDConnectionError(f"Failed to connect to {self.settings.host}:{self.settings.port}: {e}") from e
@@ -194,32 +196,41 @@ class JDClient:
             raise StatsError(f"Failed to fetch download status: {e}") from e
 
     def _structure_counter(self, known):
-        """Return the download list's change counter; ``known`` if unchanged."""
-        result = self.device.action("/downloadsV2/getStructureChangeCounter", [known])
+        """Return the download list's change counter, or None if unavailable.
+
+        This only serves an optimisation, so a failure falls back to full reads.
+        """
+        try:
+            result = self.device.action("/downloadsV2/getStructureChangeCounter", [known])
+        except Exception:
+            logging.getLogger(__name__).debug("Structure counter unavailable", exc_info=True)
+            return None
         if not isinstance(result, int) or isinstance(result, bool):
             return None
         return known if result == -1 else result
 
     def _query_tui_links(self):
+        counter = None
         if self._narrow is not None:
-            link_ids, counter, expires = self._narrow
-            if self.clock() < expires and self._structure_counter(counter) == counter:
+            link_ids, known, expires = self._narrow
+            counter = self._structure_counter(known)
+            if counter == known and self.clock() < expires:
                 if not link_ids:
                     return []  # An empty ID filter would mean "all links".
                 return self.device.downloads.query_links(
                     [dict(TUI_LINK_STATE_QUERY, linkUUIDs=link_ids)]
                 )
-            self._narrow = None
-            counter = self._structure_counter(counter)
-        else:
-            counter = None
+        first = self._narrow is None
+        self._narrow = None
         links = self.device.downloads.query_links([TUI_LINK_STATE_QUERY.copy()])
         unfinished = [link.get("uuid") for link in links if not link.get("finished")]
         if len(links) - len(unfinished) > LARGE_FINISHED_COUNT and None not in unfinished:
-            # A counter read before the query cannot miss a later change; on
-            # the first narrow poll -1 forces one more full read.
-            counter = -1 if counter is None else counter
-            self._narrow = (unfinished, counter, self.clock() + FULL_POLL_SECONDS)
+            # A counter read before the query cannot miss a later change. On the
+            # first narrow poll there is none, so -1 forces one more full read.
+            if first:
+                counter = -1
+            if counter is not None:
+                self._narrow = (unfinished, counter, self.clock() + FULL_POLL_SECONDS)
         return links
 
     def toggle_state(self, current_state):

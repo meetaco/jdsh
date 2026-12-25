@@ -339,6 +339,8 @@ def _wait_for_online_check(device, link_id, initial_status, *, clock=None, sleep
 
 def _force_skip_reason(link, status_id):
     """Why ``check --force`` leaves a link alone, or None if it may be forced."""
+    if link.get("finished") is None or link.get("running") is None:
+        return "JDownloader did not report whether the link is idle"
     if link.get("finished") is not False:
         return "the link is already finished"
     if link.get("running") is not False:

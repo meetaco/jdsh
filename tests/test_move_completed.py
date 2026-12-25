@@ -484,6 +484,8 @@ class MoveCompletedTests(unittest.TestCase):
             incomplete,
             completed,
             *,
+            initial_comment="user note",
+            api_fails=False,
             include_archives=False,
             folder,
             links,
@@ -502,7 +504,7 @@ class MoveCompletedTests(unittest.TestCase):
                 f"const folderChildren = {json.dumps(folder_children or {})};\n"
                 f"const linkSpecs = {json.dumps(links)};\n"
                 "const logs = [];\n"
-                "let comment = 'user note';\n"
+                f"let comment = {json.dumps(initial_comment)};\n"
                 "global.log = (message) => logs.push(message);\n"
                 "global.package = {\n"
                 "  isFinished: () => true,\n"
@@ -529,7 +531,7 @@ class MoveCompletedTests(unittest.TestCase):
                 "  getChildren: () => folderChildren[p] || [],\n"
                 "  delete: () => { deleted.push(p); existing.delete(p); return true; },\n"
                 "});\n"
-                "global.callAPI = (...args) => { calls.push(args); return true; };\n"
+                f"global.callAPI = (...args) => {{ if ({json.dumps(api_fails)}) throw new Error('down'); calls.push(args); return true; }};\n"
                 + js
                 + "\nconsole.log(JSON.stringify({moved, deleted, calls, logs, comment}));\n"
             )
@@ -620,6 +622,21 @@ class MoveCompletedTests(unittest.TestCase):
         )
         self.assertIn("files left in the destination: /dl/complete/file1.bin", out_stranded["comment"])
         self.assertEqual(out["comment"], "user note")
+
+        kept = "first\n\n[jdsh] mine\n"
+        out_blank = run_js(
+            "/dl/incomplete", "/dl/complete", initial_comment=kept,
+            folder="/dl/incomplete/P", links=[{"path": "/dl/incomplete/P/a"}],
+            existing=["/dl/incomplete/P/a"],
+        )
+        self.assertEqual(out_blank["comment"], kept)
+
+        out_api = run_js(
+            "/dl/incomplete", "/dl/complete", api_fails=True,
+            folder="/dl/incomplete/P", links=[{"path": "/dl/incomplete/P/a"}],
+            existing=["/dl/incomplete/P/a"],
+        )
+        self.assertIn("could not update the package folder", out_api["comment"])
         self.assertEqual(out["logs"], [])
         self.assertIn("destination already exists", out_conflict["comment"])
 

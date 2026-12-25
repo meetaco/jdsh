@@ -36,6 +36,10 @@ class CheckForceTests(unittest.TestCase):
                 self.assertIn(reason, result["force"]["skippedReason"])
                 device.downloads.force_download.assert_not_called()
 
+    def test_unknown_state_is_not_reported_as_finished(self):
+        result = _check(_device(finished=None))
+        self.assertIn("did not report", result["force"]["skippedReason"])
+
     def test_reports_requested_and_omits_key_without_force(self):
         self.assertEqual(_check(_device())["force"], {"requested": True, "skippedReason": None})
         self.assertNotIn("force", _check(_device(), force=False))
@@ -72,6 +76,16 @@ class CommentRedactionTests(unittest.TestCase):
         device.downloads.query_packages.return_value = [{"uuid": 2, "comment": comment}]
         device.action.return_value = []
         self.assertNotIn("secret", services.show_download(device, 1)["package"]["comment"])
+
+
+class QuotedCredentialTests(unittest.TestCase):
+    def test_apostrophes_do_not_end_the_url(self):
+        redacted = redact_link_record(
+            {"comment": "'http://u:pa'ss@h/x?token=ab'cd', done."})["comment"]
+        for secret in ("pa'ss", "ss@", "ab'", "cd'"):
+            self.assertNotIn(secret, redacted)
+        self.assertTrue(redacted.startswith("'http://"))
+        self.assertTrue(redacted.endswith("', done."))
 
 
 class NarrowPollingTests(unittest.TestCase):
@@ -116,6 +130,15 @@ class NarrowPollingTests(unittest.TestCase):
         count = len(self.queries)
         self.assertEqual(self.poll(), [])
         self.assertEqual(len(self.queries), count)
+
+    def test_counter_failures_fall_back_to_full_reads(self):
+        for failure in (RuntimeError("no such method"), None, True):
+            with self.subTest(failure=failure):
+                self.setUp()
+                self.jd.device.action.side_effect = (
+                    failure if isinstance(failure, Exception) else lambda *_: failure)
+                self.assertEqual([self.poll() for _ in range(4)], [[0]] * 4)
+                self.assertEqual(self.queries, [None] * 4)
 
     def test_small_lists_are_always_read_whole(self):
         self.links = self.links[:3]
