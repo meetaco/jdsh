@@ -250,6 +250,28 @@ def cmd_doctor(args, *, console=None):
         raise SystemExit(1)
 
 
+# Every command in ``arguments`` except help and doctor, which need no device.
+_HANDLERS = {
+    'status': cmd_status,
+    'list': cmd_list, 'ls': cmd_list,
+    'show': cmd_show,
+    'why': cmd_why,
+    'check': cmd_check,
+    'grabber': cmd_grabber, 'confirm': cmd_confirm,
+    'add': cmd_add, 'remove': cmd_remove, 'rm': cmd_remove,
+    'replace': cmd_replace, 'start': cmd_simple,
+    'stop': cmd_simple, 'pause': cmd_pause, 'clear': cmd_simple,
+    'accounts': cmd_accounts,
+    'extensions': cmd_extensions,
+    'enable': cmd_download_action, 'disable': cmd_download_action,
+    'resume': cmd_download_action, 'force': cmd_download_action,
+    'reset': cmd_download_setting, 'priority': cmd_download_setting,
+    'rename': cmd_download_setting, 'directory': cmd_download_setting,
+    'move-completed': cmd_move_completed,
+    'version': cmd_version,
+}
+
+
 def _execute(action, *args):
     """Present operation failures at the CLI boundary; preserve parser exits."""
     try:
@@ -279,26 +301,7 @@ def _main(argv, console=None):
         tui.run(client, console=console)
         return
 
-    actions = {
-        'status': cmd_status,
-        'list': cmd_list, 'ls': cmd_list,
-        'show': cmd_show,
-        'why': cmd_why,
-        'check': cmd_check,
-        'grabber': cmd_grabber, 'confirm': cmd_confirm,
-        'add': cmd_add, 'remove': cmd_remove, 'rm': cmd_remove,
-        'replace': cmd_replace, 'start': cmd_simple,
-        'stop': cmd_simple, 'pause': cmd_pause, 'clear': cmd_simple,
-        'accounts': cmd_accounts,
-        'extensions': cmd_extensions,
-        'enable': cmd_download_action, 'disable': cmd_download_action,
-        'resume': cmd_download_action, 'force': cmd_download_action,
-        'reset': cmd_download_setting, 'priority': cmd_download_setting,
-        'rename': cmd_download_setting, 'directory': cmd_download_setting,
-        'move-completed': cmd_move_completed,
-        'version': cmd_version,
-    }
-    handler = actions.get(args.command)
+    handler = _HANDLERS.get(args.command)
     if handler is None:
         raise JDShError(f"Unsupported command: {args.command}")
     handler(device, args, console=console)
