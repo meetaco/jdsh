@@ -31,6 +31,10 @@ class CommandDispatchTests(unittest.TestCase):
         commands = set(arguments._build_parser_with_commands()[1]) - {"help", "doctor"}
         self.assertEqual({line.split()[0] for line in COMMAND_LINES}, commands)
 
+    def test_every_command_has_a_handler(self):
+        commands = set(arguments._build_parser_with_commands()[1]) - {"help", "doctor"}
+        self.assertEqual(set(cli._HANDLERS), commands)
+
     def test_every_command_line_dispatches(self):
         boundaries = ("accounts", "extensions", "move_completed", "rendering", "url_inputs")
         services = MagicMock()
@@ -51,6 +55,13 @@ class CommandDispatchTests(unittest.TestCase):
                     cli.main(line.split())
                 except SystemExit:
                     self.fail(stderr.getvalue())
+
+    def test_validation_errors_show_the_command_usage(self):
+        for argv in (["list", "--reverse"], ["check"], ["add"]):
+            with self.subTest(argv=argv), patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                with self.assertRaises(SystemExit):
+                    arguments.parse_args(argv)
+                self.assertIn(f"usage: jd {argv[0]} ", stderr.getvalue())
 
     def test_invalid_ids_exit_two_with_the_validator_message(self):
         for argv in (["enable", "x"], ["accounts", "--refresh", "x"]):
