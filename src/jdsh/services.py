@@ -15,7 +15,7 @@ from .client import (
     start_online_status_check,
 )
 # available_status preserves the former CLI helper: non-dict states return None.
-from .diagnostics import available_status, diagnose_link, is_controller_paused
+from .diagnostics import available_status, diagnose_link
 from .errors import ServiceError, require_accepted
 from .download_selection import download_id, select_downloads
 from .download_values import priority_value, rename_value, directory_value
@@ -200,10 +200,12 @@ def set_download_directory(device, path, package_ids):
 
 
 def start_downloads(device) -> None:
-    """Start the controller, or unpause it: JD ignores a start while paused."""
-    if is_controller_paused(device.downloadcontroller.get_current_state()):
-        pause_downloads(device, paused=False)
-        return
+    """Start or resume. JD ignores a start while paused, so unpause first.
+
+    Each request is a no-op in the states the other one handles, so no state
+    query is needed (and none can go stale).
+    """
+    pause_downloads(device, paused=False)
     require_accepted(device.downloadcontroller.start_downloads(), "start")
 
 

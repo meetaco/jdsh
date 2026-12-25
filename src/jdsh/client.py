@@ -2,7 +2,7 @@ from types import MappingProxyType
 
 from myjdapi import Myjdapi
 from . import config
-from .diagnostics import is_controller_active, is_controller_paused
+from .diagnostics import is_controller_active
 from .stats import partition_links
 from .errors import JDConnectionError, ServiceError, StatsError, require_accepted
 
@@ -181,18 +181,13 @@ class JDClient:
             raise StatsError(f"Failed to fetch download status: {e}") from e
 
     def toggle_state(self, current_state):
-        if is_controller_active(current_state):
-            action = "stop"
-        else:
-            action = "unpause" if is_controller_paused(current_state) else "start"
+        action = "stop" if is_controller_active(current_state) else "start"
         try:
             if action == "stop":
-                result = self.device.downloadcontroller.stop_downloads()
-            elif action == "unpause":
-                # JD ignores a start request while paused.
-                result = self.device.downloadcontroller.pause_downloads(False)
+                require_accepted(self.device.downloadcontroller.stop_downloads(), action)
             else:
-                result = self.device.downloadcontroller.start_downloads()
-            require_accepted(result, action)
+                # JD ignores a start while paused; unpausing is a no-op otherwise.
+                require_accepted(self.device.downloadcontroller.pause_downloads(False), "unpause")
+                require_accepted(self.device.downloadcontroller.start_downloads(), action)
         except Exception as e:
             raise ServiceError(f"Failed to {action} downloads: {e}") from e

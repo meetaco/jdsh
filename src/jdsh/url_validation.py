@@ -44,9 +44,12 @@ def validate_submission_url(url: str) -> str:
         )
     try:
         parsed = urlsplit(url)
-    except ValueError as e:
-        # The parser message can quote the netloc, credentials included.
-        raise ServiceError(f"Invalid URL {shown!r}") from e
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        # Raised outside the handler: the parser message can quote credentials,
+        # and must not survive in __cause__ or __context__.
+        raise ServiceError(f"Invalid URL {shown!r}")
     scheme = parsed.scheme.lower()
     if scheme not in _ALLOWED_URL_SCHEMES:
         raise ServiceError(
