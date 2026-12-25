@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, patch
 from rich.console import Console
 
 from jdsh import arguments, cli, doctor, rendering
-from jdsh.errors import JDConnectionError
 
 
 class DoctorTests(unittest.TestCase):
